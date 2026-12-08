@@ -4,6 +4,7 @@
 	import type { Snapshot } from '@sveltejs/kit';
 	import { onMount } from 'svelte';
 	import { describe } from '$lib/api';
+	import BodyweightCard from '$lib/BodyweightCard.svelte';
 	import Button from '$lib/Button.svelte';
 	import FormError from '$lib/FormError.svelte';
 	import Icon, { type IconName } from '$lib/Icon.svelte';
@@ -466,6 +467,7 @@
 				</div>
 			</section>
 
+			<BodyweightCard />
 			{#if starting && pinned.length}
 				<section class="mt-2.5 rounded-3xl bg-(--glass) px-[18px] pt-3.5 pb-1">
 					<p class="font-[family-name:var(--font-digits)] text-sm font-bold tracking-[0.1em] text-(--fg2)">PINNED</p>

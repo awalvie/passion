@@ -66,6 +66,7 @@ type blockItem struct {
 	RepRestSeconds *int `yaml:"rep_rest_seconds"`
 	PrepSeconds    *int `yaml:"prep_seconds"`
 	Seconds        *int `yaml:"seconds"`
+	TargetPct      *int `yaml:"target_pct"`
 }
 
 type menuFile struct {
@@ -409,7 +410,7 @@ func (r resolver) session(tree Tree, rel string) (Session, error) {
 
 func (item blockItem) hasNumbers() bool {
 	return item.Sets != nil || item.Reps != nil || item.SetRestSeconds != nil || item.RepSeconds != nil ||
-		item.RepRestSeconds != nil || item.PrepSeconds != nil || item.Seconds != nil
+		item.RepRestSeconds != nil || item.PrepSeconds != nil || item.Seconds != nil || item.TargetPct != nil
 }
 
 // over lays the item's numbers over a movement's own.
@@ -422,6 +423,7 @@ func (item blockItem) over(f db.ExerciseFields) db.ExerciseFields {
 		{&item.RepRestSeconds, &f.RepRestSeconds},
 		{&item.PrepSeconds, &f.PrepSeconds},
 		{&item.Seconds, &f.DurationSeconds},
+		{&item.TargetPct, &f.TargetPct},
 	} {
 		if *n.from != nil {
 			*n.to = *n.from

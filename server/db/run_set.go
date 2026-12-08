@@ -157,11 +157,9 @@ func lockRunBody(ctx context.Context, tx pgx.Tx, owner, runID string) (RunBody, 
 // step finds a step that stands in the body. A choice's options are not
 // steps until they are picked.
 func (b RunBody) step(id string) *RunStep {
-	for _, s := range b.Sections {
-		for _, item := range s.Items {
-			if item.Step != nil && item.Step.ID == id {
-				return item.Step
-			}
+	for st := range b.Steps() {
+		if st.ID == id {
+			return st
 		}
 	}
 	return nil
@@ -173,13 +171,10 @@ func (b RunBody) step(id string) *RunStep {
 // climbs, which only a climbing step keeps; sets go with any other kind.
 func prune(ctx context.Context, tx pgx.Tx, table string, climbs bool, runID string, body RunBody) error {
 	var steps, exercises []string
-	for _, s := range body.Sections {
-		for _, item := range s.Items {
-			st := item.Step
-			if st != nil && (st.Status == nil || *st.Status != StepSkipped) && (st.Kind == "climbing") == climbs {
-				steps = append(steps, st.ID)
-				exercises = append(exercises, st.Exercise)
-			}
+	for st := range body.Steps() {
+		if (st.Status == nil || *st.Status != StepSkipped) && (st.Kind == "climbing") == climbs {
+			steps = append(steps, st.ID)
+			exercises = append(exercises, st.Exercise)
 		}
 	}
 	_, err := tx.Exec(ctx, `
@@ -222,24 +217,38 @@ type DatedSet struct {
 	Name      string    `db:"name"`
 	Kind      string    `db:"kind"`
 	Tags      []string  `db:"tags"`
+	Test      *string   `db:"test"`
+
+	// The seconds the step planned for each hang, so a hang cut short can be
+	// told from a full one.
+	Planned *int `db:"planned_seconds"`
+
+	// The reps the step planned in a set.
+	PlannedReps *int `db:"planned_reps"`
+
+	Bodyweight
 	Set
 }
 
 // ListSets is every set of the owner's finished runs from one day to
-// another, both included, by day, then by run, then by step and set.
-func ListSets(ctx context.Context, pool *pgxpool.Pool, owner string, from, to time.Time) ([]DatedSet, error) {
+// another, both included, by day, then by run, then by step and set. With
+// testsOnly, only the sets of steps the run held as a test.
+func ListSets(ctx context.Context, pool *pgxpool.Pool, owner string, from, to time.Time, testsOnly bool) ([]DatedSet, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT s.run::text AS run, r.local_date, s.step, s.number, s.exercise, s.reps, s.seconds, s.rep_seconds, s.weight_kg,
-			st->>'name' AS name, st->>'kind' AS kind, coalesce(st->'tags', '[]'::jsonb) AS tags
+			st->>'name' AS name, st->>'kind' AS kind, st->>'test' AS test, (st->>'rep_seconds')::int AS planned_seconds, (st->>'reps')::int AS planned_reps,
+			bw.kg AS bodyweight_kg, bw.day AS bodyweight_date, coalesce(st->'tags', '[]'::jsonb) AS tags
 		FROM run_set s
 		JOIN run r ON r.id = s.run
+		`+bodyweightJoin+`
 		CROSS JOIN LATERAL (
 			SELECT item->'step' AS st
 			FROM jsonb_array_elements(r.body->'sections') section, jsonb_array_elements(section->'items') item
 			WHERE item->'step'->>'id' = s.step::text
 		) step
 		WHERE s.owner = $1 AND r.owner = $1 AND r.finished_at IS NOT NULL AND r.local_date BETWEEN $2 AND $3
-		ORDER BY r.local_date, r.started_at, r.id, s.step, s.number`, owner, from, to)
+			AND (NOT $4 OR st->>'test' IS NOT NULL)
+		ORDER BY r.local_date, r.started_at, r.id, s.step, s.number`, owner, from, to, testsOnly)
 	if err != nil {
 		return nil, fmt.Errorf("select sets: %w", err)
 	}

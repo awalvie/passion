@@ -1,11 +1,11 @@
-import { request, unreachable } from '$lib/api';
+import { listRuns, request, unreachable } from '$lib/api';
 import { loadCentres } from '$lib/centres';
 import { addDays, mondayOf } from '$lib/dates';
 import { loadGoals, type PeriodGoal } from '$lib/goals';
 import { loadJournal, pinnedOf, type JournalEntry } from '$lib/journal';
 import { loadToday, localToday, type Cycle, type ScheduledDay } from '$lib/plan';
 import { openRun } from '$lib/runState.svelte';
-import { loadTemplates, type SessionTemplate } from '$lib/template';
+import { loadTemplates, rememberedTemplates, type SessionTemplate } from '$lib/template';
 
 export async function load({ parent }) {
 	// The card shows the live session from the run itself, which works offline
@@ -41,7 +41,7 @@ export async function load({ parent }) {
 				.filter((d) => d.local_date > today && d.status === 'planned')
 				.sort((a, b) => a.local_date.localeCompare(b.local_date))[0] ?? null;
 		// Only someone who has logged nothing yet sees the first-week card.
-		const { runs } = await parent();
+		const runs = await listRuns();
 		const centres = runs?.length === 0 ? (await loadCentres()).length : null;
 		await live;
 		return {
@@ -55,6 +55,7 @@ export async function load({ parent }) {
 			pinned,
 			goals,
 			centres,
+			runs,
 			offline: false
 		};
 	} catch (e) {
@@ -69,10 +70,11 @@ export async function load({ parent }) {
 			days: [] as ScheduledDay[],
 			next: null,
 			cycles: [] as Cycle[],
-			library: [] as SessionTemplate[],
+			library: rememberedTemplates().filter((t) => !t.retired_at),
 			pinned: [] as JournalEntry[],
 			goals: [] as PeriodGoal[],
 			centres: null,
+			runs: null,
 			offline: true
 		};
 	}

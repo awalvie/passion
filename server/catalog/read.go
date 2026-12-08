@@ -50,15 +50,19 @@ type movementFile struct {
 		ThumbURL *string `yaml:"thumb_url"`
 	} `yaml:"media"`
 
-	Sets           *int  `yaml:"sets"`
-	Reps           *int  `yaml:"reps"`
-	SetRestSeconds *int  `yaml:"set_rest_seconds"`
-	RepSeconds     *int  `yaml:"rep_seconds"`
-	RepRestSeconds *int  `yaml:"rep_rest_seconds"`
-	PrepSeconds    *int  `yaml:"prep_seconds"`
-	Seconds        *int  `yaml:"seconds"`
-	PerSide        bool  `yaml:"per_side"`
-	Ladder         []int `yaml:"ladder"`
+	Sets              *int    `yaml:"sets"`
+	Reps              *int    `yaml:"reps"`
+	SetRestSeconds    *int    `yaml:"set_rest_seconds"`
+	RepSeconds        *int    `yaml:"rep_seconds"`
+	RepRestSeconds    *int    `yaml:"rep_rest_seconds"`
+	PrepSeconds       *int    `yaml:"prep_seconds"`
+	Seconds           *int    `yaml:"seconds"`
+	PerSide           bool    `yaml:"per_side"`
+	Sides             string  `yaml:"sides"`
+	SideSwitchSeconds *int    `yaml:"side_switch_seconds"`
+	Ladder            []int   `yaml:"ladder"`
+	Test              *string `yaml:"test"`
+	TargetPct         *int    `yaml:"target_pct"`
 }
 
 // fileKeys names a Clean problem by the key the file spells it with.
@@ -114,21 +118,29 @@ func readFile(tree Tree, rel string) (Exercise, error) {
 	}
 	id := strings.ToLower(f.ID)
 
+	sides := f.Sides
+	if sides == "" && f.PerSide {
+		sides = "sequential"
+	}
+
 	fields := db.ExerciseFields{
-		Name:            f.Name,
-		Kind:            f.Style,
-		Notes:           f.Notes,
-		Source:          f.Source,
-		Tags:            f.Tags,
-		Sets:            f.Sets,
-		Reps:            f.Reps,
-		SetRestSeconds:  f.SetRestSeconds,
-		RepSeconds:      f.RepSeconds,
-		RepRestSeconds:  f.RepRestSeconds,
-		PrepSeconds:     f.PrepSeconds,
-		DurationSeconds: f.Seconds,
-		PerSide:         f.PerSide,
-		Ladder:          f.Ladder,
+		Name:              f.Name,
+		Kind:              f.Style,
+		Notes:             f.Notes,
+		Source:            f.Source,
+		Tags:              f.Tags,
+		Sets:              f.Sets,
+		Reps:              f.Reps,
+		SetRestSeconds:    f.SetRestSeconds,
+		RepSeconds:        f.RepSeconds,
+		RepRestSeconds:    f.RepRestSeconds,
+		PrepSeconds:       f.PrepSeconds,
+		DurationSeconds:   f.Seconds,
+		Sides:             sides,
+		SideSwitchSeconds: f.SideSwitchSeconds,
+		Ladder:            f.Ladder,
+		Test:              f.Test,
+		TargetPct:         f.TargetPct,
 	}
 	for _, m := range f.Media {
 		fields.Media = append(fields.Media, db.Media{URL: m.URL, ThumbURL: m.ThumbURL})

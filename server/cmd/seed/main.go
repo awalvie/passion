@@ -465,21 +465,24 @@ func run(c *client, reset bool) error {
 // exercise is the copy a run's step keeps, field for field as the API sends
 // an exercise, less what only a library entry has.
 type exercise struct {
-	Name            string            `json:"name"`
-	Kind            string            `json:"kind"`
-	Notes           *string           `json:"notes"`
-	Source          *string           `json:"source"`
-	Tags            []string          `json:"tags"`
-	Sets            *int              `json:"sets"`
-	Reps            *int              `json:"reps"`
-	SetRestSeconds  *int              `json:"set_rest_seconds"`
-	RepSeconds      *int              `json:"rep_seconds"`
-	RepRestSeconds  *int              `json:"rep_rest_seconds"`
-	PrepSeconds     *int              `json:"prep_seconds"`
-	DurationSeconds *int              `json:"duration_seconds"`
-	PerSide         bool              `json:"per_side"`
-	Ladder          []int             `json:"ladder"`
-	Media           []json.RawMessage `json:"media"`
+	Name              string            `json:"name"`
+	Kind              string            `json:"kind"`
+	Notes             *string           `json:"notes"`
+	Source            *string           `json:"source"`
+	Tags              []string          `json:"tags"`
+	Sets              *int              `json:"sets"`
+	Reps              *int              `json:"reps"`
+	SetRestSeconds    *int              `json:"set_rest_seconds"`
+	RepSeconds        *int              `json:"rep_seconds"`
+	RepRestSeconds    *int              `json:"rep_rest_seconds"`
+	PrepSeconds       *int              `json:"prep_seconds"`
+	DurationSeconds   *int              `json:"duration_seconds"`
+	Sides             string            `json:"sides"`
+	SideSwitchSeconds *int              `json:"side_switch_seconds"`
+	Ladder            []int             `json:"ladder"`
+	Test              *string           `json:"test"`
+	TargetPct         *int              `json:"target_pct"`
+	Media             []json.RawMessage `json:"media"`
 }
 
 type stepBody struct {

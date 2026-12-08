@@ -7,6 +7,8 @@
 	import { bestSet, climbMarks, clock, gradeScale, headline, measure, setLines, setMarks, topSend, climbTally, workText } from './progress';
 	import type { HistorySession } from './run';
 	import { plural } from './text';
+	import { resultText, testRows } from './tests';
+	import type { TestMetric } from './exercise';
 
 	// An exercise's past sessions: the best effort and every set or climb as a
 	// dot per session, then a row per session that lists its sets, or sums up
@@ -19,7 +21,8 @@
 		href,
 		sides = 1,
 		rows = Infinity,
-		chart = true
+		chart = true,
+		test = null
 	}: {
 		sessions: HistorySession[];
 		scales?: Scale[];
@@ -27,6 +30,7 @@
 		sides?: number;
 		rows?: number;
 		chart?: boolean;
+		test?: TestMetric | null;
 	} = $props();
 
 	const recent = $derived(sessions.slice(0, 12).reverse());
@@ -48,6 +52,30 @@
 	const day = (d: string) => formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', ...(d.startsWith(year) ? {} : { year: 'numeric' }) });
 	const said = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ');
 
+	const results = $derived(
+		test === 'load'
+			? new Map(
+					testRows(
+						sessions.flatMap((s) =>
+							s.sets.map((x) => ({
+								...x,
+								run: s.run,
+								local_date: s.local_date,
+								name: s.name,
+								kind: '',
+								test,
+								planned_seconds: s.planned_seconds ?? null,
+								planned_reps: s.planned_reps ?? null,
+								bodyweight_kg: s.bodyweight_kg ?? null,
+								bodyweight_date: s.bodyweight_date ?? null
+							}))
+						),
+						() => sides === 2
+					)[0]?.results.map((r) => [r.run, r]) ?? []
+				)
+			: new Map()
+	);
+
 	const label = (v: number) => (scale ? scale.grades[v] : m === 's' && v >= 60 ? clock(v) : `${v}`);
 	const delta = (c: number, step: string) =>
 		`${c > 0 ? '+' : '−'}${step === 'grade' ? plural(Math.abs(c), 'grade') : step === 's' && Math.abs(c) >= 60 ? clock(c) : `${Math.abs(c)} ${step}`}`;
@@ -57,7 +85,7 @@
 {#snippet amount(text: string, size = 'text-[15px]')}
 	<span class="text-xs font-semibold text-ink-2">
 		{#each text.split(/([\d.:/]+)/) as part, i (i)}
-			{#if i % 2}<span class="digits {size} font-semibold text-ink">{part}</span>{:else}{part}{/if}
+			{#if i % 2}<span class="digits {size} {size === 'figure' ? '' : 'font-semibold'} text-ink">{part}</span>{:else}{part}{/if}
 		{/each}
 	</span>
 {/snippet}
@@ -74,11 +102,11 @@
 					<p class="text-xs font-semibold text-ink-2">{scale ? 'Hardest send' : 'Top set'} last time · {shortDate(head.session.local_date)}</p>
 					{#if best}
 						<!-- Weight, then reps, as each set below reads: "3 × 80" read as three sets of 80. -->
-						<p class="mt-1 digits text-[32px] leading-none">
-							{#if best.weight_kg}{best.weight_kg}<span class="ml-1 text-[15px] text-ink-2">kg · {workText(best)}</span>{:else}{@render amount(workText(best), 'text-[32px]')}{/if}
+						<p class="mt-1 figure">
+							{#if best.weight_kg}{best.weight_kg}<span class="ml-1 text-[15px] text-ink-2">kg · {workText(best)}</span>{:else}{@render amount(workText(best), 'figure')}{/if}
 						</p>
 					{:else}
-						<p class="mt-1 digits text-[32px] leading-none">{head.main}{#if head.small}<span class="ml-1 text-[15px] text-ink-2">{head.small}</span>{/if}</p>
+						<p class="mt-1 figure">{head.main}{#if head.small}<span class="ml-1 text-[15px] text-ink-2">{head.small}</span>{/if}</p>
 					{/if}
 				</div>
 				{#if head.change}
@@ -129,6 +157,12 @@
 												<span class="text-right">{@render amount(l.load)}</span>
 											{/each}
 										</span>
+										{@const result = results.get(session.run)}
+										{#if result && resultText(result.a, result.b)}
+											<span class="mt-1.5 block text-xs font-semibold text-ink-2"
+												>{resultText(result.a, result.b)} · {result.bodyweight} kg{result.weightDate && result.weightDate !== session.local_date ? `, weighed ${shortDate(result.weightDate)}` : ''}</span
+											>
+										{/if}
 									{:else}
 										<span class="mt-1 block text-xs font-semibold text-ink-2">No sets finished</span>
 									{/if}

@@ -2,6 +2,7 @@
 	import { beforeNavigate, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import EdgeBack from '$lib/EdgeBack.svelte';
+	import ConfirmSheet from '$lib/ConfirmSheet.svelte';
 	import { tabOf, tabs } from '$lib/tabs';
 	import '../app.css';
 
@@ -95,6 +96,7 @@
 </script>
 
 <EdgeBack />
+<ConfirmSheet />
 
 <!-- iOS Safari applies :active only on a page that listens for touches. -->
 <svelte:body ontouchstart={() => {}} />

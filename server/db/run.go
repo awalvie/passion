@@ -83,10 +83,15 @@ type Run struct {
 	Place          *string    `db:"place"`
 	Notes          *string    `db:"notes"`
 
+	// The person's weight that day, if they typed it.
+	BodyweightKG *float64 `db:"bodyweight_kg"`
+
 	Journal
 
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
+
+	Revision int `db:"revision"`
 
 	Sets   []Set   `db:"-"`
 	Climbs []Climb `db:"-"`
@@ -103,9 +108,14 @@ type RunSummary struct {
 	FinishedAt     *time.Time `db:"finished_at"`
 	ElapsedSeconds *int       `db:"elapsed_seconds"`
 	Place          *string    `db:"place"`
+	BodyweightKG   *float64   `db:"bodyweight_kg"`
+	RPE            *int       `db:"rpe"`
+	Energy         *int       `db:"energy"`
 	// Anything written in the journal, notes or place, as History shows it.
 	HasJournal bool `db:"has_journal"`
 }
+
+var ErrStaleRun = errors.New("run changed since this copy")
 
 // ErrNoRun covers a run that does not exist and one this person cannot see.
 var ErrNoRun = errors.New("no such run")
@@ -147,28 +157,37 @@ func (s RunStart) Clean() (RunStart, map[string]string) {
 	return s, problems
 }
 
-// StartRun copies the template now, so that editing it later never reaches
-// the run. It takes a RunStart that went through Clean.
-func StartRun(ctx context.Context, pool *pgxpool.Pool, owner string, s RunStart) (Run, error) {
+// templateFor reads the template a start names, or the scheduled session's.
+// ok is false for an open run.
+func templateFor(ctx context.Context, pool *pgxpool.Pool, owner string, s *RunStart) (t SessionTemplate, ok bool, err error) {
 	if s.Scheduled != nil {
 		var template string
 		err := pool.QueryRow(ctx, `SELECT template::text FROM scheduled_session WHERE owner = $1 AND id = $2`,
 			owner, *s.Scheduled).Scan(&template)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Run{}, ErrNoScheduledSession
+			return t, false, ErrNoScheduledSession
 		}
 		if err != nil {
-			return Run{}, fmt.Errorf("select scheduled session: %w", err)
+			return t, false, fmt.Errorf("select scheduled session: %w", err)
 		}
 		s.Template = &template
 	}
+	if s.Template == nil {
+		return t, false, nil
+	}
+	t, err = GetSessionTemplate(ctx, pool, owner, *s.Template)
+	return t, err == nil, err
+}
 
+// StartRun copies the template now, so that editing it later never reaches
+// the run. It takes a RunStart that went through Clean.
+func StartRun(ctx context.Context, pool *pgxpool.Pool, owner string, s RunStart) (Run, error) {
 	name, plan, body := s.Name, (*SessionBody)(nil), RunBody{Sections: []RunSection{}}
-	if s.Template != nil {
-		t, err := GetSessionTemplate(ctx, pool, owner, *s.Template)
-		if err != nil {
-			return Run{}, err
-		}
+	t, ok, err := templateFor(ctx, pool, owner, &s)
+	if err != nil {
+		return Run{}, err
+	}
+	if ok {
 		name, plan, body = t.Name, &t.Body, runBody(t.Body)
 	}
 
@@ -206,6 +225,61 @@ func StartRun(ctx context.Context, pool *pgxpool.Pool, owner string, s RunStart)
 	return run, nil
 }
 
+// ErrRunExists says the id is taken, by this person or another.
+var ErrRunExists = errors.New("run id is taken")
+
+// CreateRun stores a run the phone made, under the id the phone chose. The
+// body is the phone's own; the plan is the template's, read now. Both went
+// through Clean. A second call with the same id changes nothing and answers
+// ErrRunExists.
+func CreateRun(ctx context.Context, pool *pgxpool.Pool, owner, id string, s RunStart, f RunFields) (Run, error) {
+	// A retry of a send that landed must not trip over a scheduled session
+	// taken out since.
+	var taken bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run WHERE id = $1)`, id).Scan(&taken); err != nil {
+		return Run{}, fmt.Errorf("select run: %w", err)
+	}
+	if taken {
+		return Run{}, ErrRunExists
+	}
+	var plan *SessionBody
+	t, ok, err := templateFor(ctx, pool, owner, &s)
+	if err != nil {
+		return Run{}, err
+	}
+	if ok {
+		plan = &t.Body
+	}
+	rows, err := pool.Query(ctx, `
+		INSERT INTO run (id, owner, template, scheduled, name, plan, body, started_at, timezone, local_date,
+			elapsed_seconds, place, notes, bodyweight_kg, sleep, energy, rpe, focus, setting, went_well, next_focus)
+		SELECT @id::uuid, a.id, @template::uuid, @scheduled::uuid, @name::text, @plan::jsonb, @body::jsonb,
+			@started_at::timestamptz, a.timezone, @local_date::date,
+			@elapsed_seconds, @place, @notes, @bodyweight_kg, @sleep, @energy, @rpe, @focus, @setting, @went_well, @next_focus
+		FROM account a
+		WHERE a.id = @owner
+		ON CONFLICT (id) DO NOTHING
+		RETURNING *`, pgx.NamedArgs{
+		"id": id, "owner": owner, "template": s.Template, "scheduled": s.Scheduled,
+		"name": f.Name, "plan": plan, "body": f.Body, "started_at": f.StartedAt, "local_date": f.LocalDate,
+		"elapsed_seconds": f.ElapsedSeconds, "place": f.Place, "notes": f.Notes, "bodyweight_kg": f.BodyweightKG,
+		"sleep": f.Sleep, "energy": f.Energy, "rpe": f.RPE, "focus": f.Focus, "setting": f.Setting,
+		"went_well": f.WentWell, "next_focus": f.NextFocus,
+	})
+	if err != nil {
+		return Run{}, fmt.Errorf("insert run: %w", err)
+	}
+	run, err := oneRow[Run](rows, ErrRunExists, "run")
+	if hasCode(err, foreignKeyViolation) {
+		return Run{}, ErrNoScheduledSession
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	run.Sets, run.Climbs = []Set{}, []Climb{}
+	return run, nil
+}
+
 // NewID is a random version 4 uuid.
 func NewID() string {
 	var b [16]byte
@@ -216,13 +290,13 @@ func NewID() string {
 }
 
 // ListRuns is every run of the person's, finished or not, newest day first.
-func ListRuns(ctx context.Context, pool *pgxpool.Pool, owner string) ([]RunSummary, error) {
+func ListRuns(ctx context.Context, pool *pgxpool.Pool, owner string, openOnly bool) ([]RunSummary, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT id, template, name, local_date, started_at, timezone, finished_at, elapsed_seconds, place,
+		SELECT id, template, name, local_date, started_at, timezone, finished_at, elapsed_seconds, place, bodyweight_kg, rpe, energy,
 			num_nonnulls(sleep, energy, rpe, focus, setting, went_well, next_focus, notes, place) > 0 AS has_journal
 		FROM run
-		WHERE owner = $1
-		ORDER BY local_date DESC, started_at DESC, id DESC`, owner)
+		WHERE owner = $1 AND (NOT $2 OR finished_at IS NULL)
+		ORDER BY local_date DESC, started_at DESC, id DESC`, owner, openOnly)
 	if err != nil {
 		return nil, fmt.Errorf("select runs: %w", err)
 	}
@@ -252,7 +326,11 @@ type RunFields struct {
 	ElapsedSeconds *int
 	Place          *string
 	Notes          *string
+	BodyweightKG   *float64
 	Journal
+
+	// The revision the body was made from. Left out, nothing is checked.
+	Revision *int
 }
 
 func (f RunFields) Clean() (RunFields, map[string]string) {
@@ -263,6 +341,9 @@ func (f RunFields) Clean() (RunFields, map[string]string) {
 	checkCount(f.ElapsedSeconds, "elapsed_seconds", problems)
 	f.Place = optional(f.Place)
 	f.Notes = optional(f.Notes)
+	if f.BodyweightKG != nil && (*f.BodyweightKG < 20 || *f.BodyweightKG > 400) {
+		problems["bodyweight_kg"] = "must be between 20 and 400"
+	}
 	f.Journal = f.Journal.clean(problems)
 	return f, problems
 }
@@ -279,6 +360,10 @@ func checkStartedAt(at time.Time, problems map[string]string) {
 // drops what was logged against steps the body no longer keeps. It takes
 // fields that went through Clean.
 func UpdateRun(ctx context.Context, pool *pgxpool.Pool, owner, id string, f RunFields) (Run, error) {
+	// No run has a revision outside int4, so such a copy is behind or made up.
+	if f.Revision != nil && (*f.Revision < 0 || *f.Revision > math.MaxInt32) {
+		return Run{}, ErrStaleRun
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return Run{}, fmt.Errorf("begin update: %w", err)
@@ -288,10 +373,10 @@ func UpdateRun(ctx context.Context, pool *pgxpool.Pool, owner, id string, f RunF
 	rows, err := tx.Query(ctx, `
 		UPDATE run SET
 			name = @name, body = @body, started_at = @started_at, local_date = @local_date,
-			elapsed_seconds = @elapsed_seconds, place = @place, notes = @notes,
+			elapsed_seconds = @elapsed_seconds, place = @place, notes = @notes, bodyweight_kg = @bodyweight_kg,
 			sleep = @sleep, energy = @energy, rpe = @rpe, focus = @focus, setting = @setting,
-			went_well = @went_well, next_focus = @next_focus
-		WHERE owner = @owner AND id = @id
+			went_well = @went_well, next_focus = @next_focus, revision = revision + 1
+		WHERE owner = @owner AND id = @id AND (@revision::int IS NULL OR revision = @revision::int)
 		RETURNING *`, pgx.NamedArgs{
 		"owner":           owner,
 		"id":              id,
@@ -302,6 +387,7 @@ func UpdateRun(ctx context.Context, pool *pgxpool.Pool, owner, id string, f RunF
 		"elapsed_seconds": f.ElapsedSeconds,
 		"place":           f.Place,
 		"notes":           f.Notes,
+		"bodyweight_kg":   f.BodyweightKG,
 		"sleep":           f.Sleep,
 		"energy":          f.Energy,
 		"rpe":             f.RPE,
@@ -309,11 +395,19 @@ func UpdateRun(ctx context.Context, pool *pgxpool.Pool, owner, id string, f RunF
 		"setting":         f.Setting,
 		"went_well":       f.WentWell,
 		"next_focus":      f.NextFocus,
+		"revision":        f.Revision,
 	})
 	if err != nil {
 		return Run{}, fmt.Errorf("update run: %w", err)
 	}
 	run, err := oneRow[Run](rows, ErrNoRun, "run")
+	if errors.Is(err, ErrNoRun) && f.Revision != nil {
+		var held bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run WHERE owner = $1 AND id = $2)`, owner, id).Scan(&held); err == nil && held {
+			return Run{}, ErrStaleRun
+		}
+		return Run{}, ErrNoRun
+	}
 	if err != nil {
 		return Run{}, err
 	}
@@ -359,20 +453,18 @@ func FinishRun(ctx context.Context, pool *pgxpool.Pool, owner, id string) (Run, 
 	}
 
 	done, skipped := StepDone, StepSkipped
-	for _, s := range body.Sections {
-		for _, item := range s.Items {
-			switch st := item.Step; {
-			case st == nil || st.Status != nil:
-			case slices.Contains(logged, st.ID):
-				st.Status = &done
-			default:
-				st.Status = &skipped
-			}
+	for st := range body.Steps() {
+		switch {
+		case st.Status != nil:
+		case slices.Contains(logged, st.ID):
+			st.Status = &done
+		default:
+			st.Status = &skipped
 		}
 	}
 
 	rows, err = tx.Query(ctx, `
-		UPDATE run SET body = $3, finished_at = coalesce(finished_at, now())
+		UPDATE run SET body = $3, revision = revision + 1, finished_at = coalesce(finished_at, now())
 		WHERE owner = $1 AND id = $2
 		RETURNING *`, owner, id, body)
 	if err != nil {
@@ -407,3 +499,21 @@ func withLog(ctx context.Context, q querier, rows pgx.Rows) (Run, error) {
 	}
 	return run, nil
 }
+
+// Bodyweight is the weight a result is read against: the run's own, else the
+// newest earlier finished run's, never a later one. Day is when it was typed.
+type Bodyweight struct {
+	BodyweightKG   *float64   `db:"bodyweight_kg"`
+	BodyweightDate *time.Time `db:"bodyweight_date"`
+}
+
+// bodyweightJoin gives a query over runs r the columns bw.kg and bw.day. Runs
+// compare by day, start and id, as every list orders them.
+const bodyweightJoin = `
+		LEFT JOIN LATERAL (
+			SELECT p.bodyweight_kg AS kg, p.local_date AS day FROM run p
+			WHERE p.owner = r.owner AND p.finished_at IS NOT NULL AND p.bodyweight_kg IS NOT NULL
+				AND (p.id = r.id OR (p.local_date, p.started_at, p.id) < (r.local_date, r.started_at, r.id))
+			ORDER BY (p.id = r.id) DESC, p.local_date DESC, p.started_at DESC, p.id DESC
+			LIMIT 1
+		) bw ON true`

@@ -13,8 +13,15 @@ import {
 	counts,
 	filterName,
 	flashRate,
+	gradeRows,
 	grades,
 	hours,
+	limitGrade,
+	perClimb,
+	perSession,
+	restDays,
+	sendsByTry,
+	sessionTrends,
 	lifts,
 	mixOf,
 	filterQuery,
@@ -29,7 +36,6 @@ import {
 	sendRate,
 	setMarks,
 	setValue,
-	pyramid,
 	tenWeeks,
 	topSend,
 	trends,
@@ -152,29 +158,6 @@ test('the rates count graded climbs only', () => {
 	expect(sendRate(cs)).toBe(67);
 	expect(flashRate(cs)).toBe(33);
 	expect(sendRate([go(null, ['send'])])).toBeNull();
-});
-
-test('pyramid counts the sends and flashes at each grade from the easiest sent to the hardest', () => {
-	const go = (grade: string, goes: Climb['goes']) => ({ ...climb(grade, goes.includes('send')), goes }) as Climb;
-	expect(
-		pyramid([go('7a', ['attempt']), go('6a', ['send']), go('6a', ['attempt', 'send']), go('6c', ['send']), go('7a', ['send']), go('5c', ['send'])], scale)
-	).toEqual([
-		{ grade: '6a', tried: 2, sent: 2, flash: 1 },
-		{ grade: '6b', tried: 0, sent: 0, flash: 0 },
-		{ grade: '6c', tried: 1, sent: 1, flash: 1 },
-		{ grade: '7a', tried: 2, sent: 1, flash: 1 }
-	]);
-	expect(pyramid([go('6b', ['attempt'])], scale)).toEqual([]);
-});
-
-test('pyramid by tried runs from the easiest climb tried to the hardest', () => {
-	const go = (grade: string, goes: Climb['goes']) => ({ ...climb(grade, goes.includes('send')), goes }) as Climb;
-	expect(pyramid([go('6a', ['attempt']), go('6b', ['send']), go('7a', ['attempt', 'attempt'])], scale, 'tried')).toEqual([
-		{ grade: '6a', tried: 1, sent: 0, flash: 0 },
-		{ grade: '6b', tried: 1, sent: 1, flash: 1 },
-		{ grade: '6c', tried: 0, sent: 0, flash: 0 },
-		{ grade: '7a', tried: 1, sent: 0, flash: 0 }
-	]);
 });
 
 test('perBucket gives each bucket its own figure and null where it has no climbs', () => {
@@ -343,7 +326,7 @@ test('a cycle longer than 16 weeks names every fourth week', () => {
 	expect(ticks.slice(0, 6)).toEqual(['W1', '', '', '', 'W5', '']);
 });
 
-const dated = (local_date: string, over: Partial<Climb> = {}) =>
+const dated = (local_date: string, over: Partial<DatedClimb> = {}) =>
 	({ ...climb('6a', true), goes: ['send'], discipline: 'boulder', setting: 'indoor', board: null, local_date, run: 'r', ...over }) as DatedClimb;
 
 test('hours puts a session in the week of its day, and counts an unknown length as nothing', () => {
@@ -364,7 +347,7 @@ test('hours puts a session in the week of its day, and counts an unknown length 
 	expect(got).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 2, 1.5]);
 });
 
-test('climbCount counts every go, or each climb once, and a climb with no goes once', () => {
+test('climbCount counts every try, or each climb once, and a climb with no goes once', () => {
 	const cs = [{ goes: ['attempt', 'send'] }, { goes: [] }, { goes: ['send', 'send', 'send'] }] as Climb[];
 	expect(climbCount(cs, false)).toBe(6);
 	expect(climbCount(cs, true)).toBe(3);
@@ -414,7 +397,7 @@ test('trends compare the last four full weeks with the four before, and leave ou
 	];
 	const t = trends(runs, climbs, weeks, '2026-08-01');
 	expect(t.hours).toEqual({ now: 1, then: 0.5, weeks: [0, 0, 0, 2, 2, 0, 0, 2] });
-	// Every go counts: the climb on 20 Sep took two.
+	// Every try counts: the climb on 20 Sep took two.
 	expect(t.climbs).toMatchObject({ now: 0.5, then: 0.8 });
 	expect(trends(runs, climbs, weeks, '2026-08-01', true).climbs).toMatchObject({ now: 0.5, then: 0.5 });
 	expect(t.sent).toMatchObject({ now: 50, then: 100 });
@@ -512,6 +495,7 @@ test('lifts follow each loaded exercise by its best set a session, the most done
 			at('a', '2026-10-05', 'raise', { reps: 8 }),
 			at('a', '2026-10-05', 'walk', { seconds: 600 }, { kind: 'open' }),
 			at('a', '2026-10-05', 'stretch', { seconds: 60 }, { tags: ['mobility'] }),
+			at('a', '2026-10-05', 'maxhang', { seconds: 10, weight_kg: 20 }, { test: 'load' }),
 			at('b', '2026-10-19', 'pull', { reps: 5, weight_kg: 15 }),
 			at('c', '2026-10-21', 'pull', { reps: 3, weight_kg: 15 })
 		],
@@ -589,4 +573,83 @@ test('a side pair is one set, and sides that differ both show', () => {
 
 test('sets not done are left out', () => {
 	expect(setLines([lifted(null, null), lifted(5, 50)], 1, true)).toEqual([{ from: 1, to: 1, work: '5 reps', load: '50 kg' }]);
+});
+
+const tried = (run: string, discipline: Climb['discipline'], goes: Climb['goes'], grade = '6a') =>
+	dated('2026-10-01', { run, discipline, goes, grade, sent: goes.includes('send') }) as DatedClimb;
+
+test('perSession divides climbs and tries by the sessions that had them', () => {
+	const cs = [
+		tried('a', 'boulder', ['send']),
+		tried('a', 'boulder', ['attempt', 'send']),
+		tried('a', 'sport', ['attempt', 'attempt']),
+		tried('b', 'boulder', ['send'])
+	];
+	expect(perSession(cs)).toEqual({
+		sessions: 2,
+		all: { climbs: 2, tries: 3 },
+		boulders: { climbs: 1.5, tries: 2 },
+		routes: { climbs: 1, tries: 2 }
+	});
+	expect(perSession([])).toEqual({ sessions: 0, all: null, boulders: null, routes: null });
+});
+
+test('perClimb counts the tries to a first send over the climbs sent', () => {
+	const cs = [tried('a', 'boulder', ['send']), tried('a', 'boulder', ['attempt', 'attempt', 'send', 'send']), tried('a', 'boulder', ['attempt'])];
+	expect(perClimb(cs)).toEqual({ climbs: 3, sent: 2, tries: 2, toSend: 2 });
+	expect(perClimb([tried('a', 'boulder', ['attempt'])])).toEqual({ climbs: 1, sent: 0, tries: 1, toSend: null });
+	expect(perClimb([])).toBeNull();
+});
+
+test('sendsByTry shares the sends by the try they came on', () => {
+	const cs = [
+		tried('a', 'boulder', ['send']),
+		tried('a', 'boulder', ['send']),
+		tried('a', 'boulder', ['attempt', 'send']),
+		tried('a', 'boulder', ['attempt', 'attempt', 'attempt', 'send']),
+		tried('a', 'boulder', ['attempt'])
+	];
+	expect(sendsByTry(cs)).toEqual({ sent: 4, shares: [50, 25, 0, 25] });
+	expect(sendsByTry([tried('a', 'boulder', ['attempt'])])).toBeNull();
+});
+
+test('gradeRows run hardest first, and sending falls under half at the easiest grade with enough climbs', () => {
+	const many = (grade: string, sent: number, n: number) =>
+		Array.from({ length: n }, (_, i) => tried('a', 'boulder', i < sent ? ['attempt', 'send'] : ['attempt'], grade));
+	const cs = [...many('6a', 5, 5), ...many('6b', 2, 5), ...many('6c', 1, 2), ...many('7a', 1, 6)];
+	const rows = gradeRows(cs, scale);
+	expect(rows.map((r) => r.grade)).toEqual(['7a', '6c', '6b', '6a']);
+	expect(rows[0]).toEqual({ grade: '7a', tried: 6, sent: 1, rate: 17, toSend: 2, few: false });
+	expect(rows[1]).toMatchObject({ tried: 2, rate: 50, few: true });
+	expect(limitGrade(rows)).toBe('6b');
+	expect(limitGrade(gradeRows(many('6a', 5, 5), scale))).toBeNull();
+	expect(limitGrade(gradeRows(many('6c', 0, 4), scale))).toBeNull();
+});
+
+test('restDays is the longest stretch of days off in each week, to today', () => {
+	const bs = buckets(tenWeeks(today), today).buckets.slice(-3);
+	// Weeks of 5, 12 and 19 Oct; today is Sat 24 Oct.
+	const days = ['2026-10-07', '2026-10-13', '2026-10-14', '2026-10-21'];
+	expect(restDays(days, bs, today, '2026-08-01')).toEqual([4, 4, 3]);
+	expect(restDays(days, bs, today, '2026-10-14')).toEqual([null, 4, 3]);
+	expect(restDays([], bs, today, '2026-08-01')).toEqual([7, 7, 6]);
+});
+
+test('sessionTrends are the sessions a week and the climbs in a climbing session', () => {
+	const weeks = trendWeeks(today);
+	const run = (local_date: string) => ({ local_date }) as RunSummary;
+	const runs = [run('2026-09-21'), run('2026-09-22'), run('2026-09-23'), run('2026-10-05'), run('2026-08-25')];
+	const cs = [
+		dated('2026-09-21', { run: 'a' }),
+		dated('2026-09-21', { run: 'a' }),
+		dated('2026-09-22', { run: 'b' }),
+		dated('2026-08-25', { run: 'c' })
+	];
+	const t = sessionTrends(runs, cs, weeks, '2026-08-01');
+	expect(t.sessions).toEqual({ now: 1, then: 0.3, weeks: [1, 0, 0, 0, 3, 0, 1, 0] });
+	expect(t.perSession.now).toBe(1.5);
+	expect(t.perSession.then).toBe(1);
+	expect(t.perSession.weeks).toEqual([1, 0, 0, 0, 1.5, 0, 0, 0]);
+	expect(sessionTrends([], [], weeks, '2026-10-01').perSession.now).toBeNull();
+	expect(sessionTrends(runs, cs, weeks, '2026-09-01').sessions.then).toBeNull();
 });

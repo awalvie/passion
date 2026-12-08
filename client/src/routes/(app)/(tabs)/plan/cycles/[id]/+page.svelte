@@ -1,4 +1,6 @@
 <script lang="ts">
+import { confirmSheet } from '$lib/confirm.svelte';
+	import Page from '$lib/Page.svelte';
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -193,7 +195,7 @@
 	}
 
 	async function remove() {
-		if (!confirm(`Delete ${data.cycle.name}? Its planned sessions go. The sessions you ran stay in History.`)) return;
+		if (!(await confirmSheet({ title: `Delete ${data.cycle.name}?`, text: 'Its planned sessions go. The sessions you ran stay in History.', ok: 'Delete', danger: true }))) return;
 		error = '';
 		try {
 			await request('DELETE', `/api/v1/cycles/${data.cycle.id}`);
@@ -249,7 +251,7 @@
 	</Section>
 {/snippet}
 
-<div class="flex flex-col gap-3.5 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+5rem)] lg:mx-auto lg:w-full lg:max-w-[1280px] lg:px-8 lg:pb-8">
+<Page class="flex flex-col gap-3.5 pt-2">
 	<header class="px-1">
 		<h1 class="page-title break-words">{data.cycle.name}</h1>
 		<p class="mt-1 text-[15px] font-semibold text-ink-2">
@@ -350,7 +352,7 @@
 			<CycleCalendar cycle={data.cycle} days={data.days} today={data.today} cycleNames={data.cycleNames} onmove={move} />
 		</Section>
 	{/if}
-</div>
+</Page>
 
 <DaySheets {day} repeats={data.repeats} />
 <TimeOffSheet bind:open={offOpen} editing={editingOff} today={data.today} day={selected} />

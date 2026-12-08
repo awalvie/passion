@@ -27,15 +27,16 @@
 
 <PullRefresh />
 
-<!-- --above-bar is where a bar stuck to the bottom of a page, or a toast, sits
+<!-- A page's bottom padding comes from Page; a live session adds room for its
+     mini player here. --above-bar is where a bar stuck to the bottom of a page, or a toast, sits
      clear of the tab bar and the open session's mini player. A wide screen
      has the rail on the left instead. -->
 <div
 	class="{task
 		? '[--above-bar:calc(1rem+env(safe-area-inset-bottom))]'
 		: live
-			? 'pb-[calc(9.25rem+env(safe-area-inset-bottom))] [--above-bar:calc(9rem+env(safe-area-inset-bottom))] md:pb-8'
-			: 'pb-[calc(5rem+env(safe-area-inset-bottom))] [--above-bar:calc(4.75rem+env(safe-area-inset-bottom))] md:pb-8'} md:[--above-bar:calc(1rem+env(safe-area-inset-bottom))]"
+			? 'pb-[4.25rem] [--above-bar:calc(9rem+env(safe-area-inset-bottom))] md:pb-0'
+			: '[--above-bar:calc(4.75rem+env(safe-area-inset-bottom))]'} md:[--above-bar:calc(1rem+env(safe-area-inset-bottom))]"
 >
 	{@render children()}
 	<Toast bind:message={notice.text} duration={2000} />

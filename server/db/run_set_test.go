@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -282,7 +283,7 @@ func TestListSets(t *testing.T) {
 
 	from, _ := time.Parse(time.DateOnly, "2026-03-07")
 	to, _ := time.Parse(time.DateOnly, "2026-03-08")
-	list, err := db.ListSets(ctx, pool, ada, from, to)
+	list, err := db.ListSets(ctx, pool, ada, from, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +302,108 @@ func TestListSets(t *testing.T) {
 	}
 	if s.Name != "Max hangs" || s.Kind != "reps_and_sets" || !slices.Equal(s.Tags, []string{"fingers"}) {
 		t.Fatalf("set %+v, want the step's name, kind and tags", s)
+	}
+}
+
+func TestListSetsNamesATestAndCanKeepOnlyTests(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+
+	hang := kinded(runStep(s1, e1, "Max pull-ups"), "reps_and_sets")
+	hang.Test = ptr("reps")
+	plain := kinded(runStep(s2, e2, "Rows"), "reps_and_sets")
+	d, _ := time.Parse(time.DateOnly, "2026-03-07")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now(), LocalDate: &d})
+	run = putBody(t, ctx, pool, ada, run, hang, plain)
+	for _, step := range []string{s1, s2} {
+		if _, err := db.ReplaceSets(ctx, pool, ada, run.ID, step, []db.SetFields{{Reps: ptr(9)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.FinishRun(ctx, pool, ada, run.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := db.ListSets(ctx, pool, ada, d, d, false)
+	if err != nil || len(all) != 2 || all[0].Test == nil || *all[0].Test != "reps" || all[1].Test != nil {
+		t.Fatalf("sets %+v, %v, want the test named on the first and none on the second", all, err)
+	}
+	only, err := db.ListSets(ctx, pool, ada, d, d, true)
+	if err != nil || len(only) != 1 || only[0].Name != "Max pull-ups" {
+		t.Fatalf("sets %+v, %v, want only the test's", only, err)
+	}
+}
+
+func TestResultsReadTheRunsOwnWeightThenTheNewestEarlierOne(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+
+	hang := kinded(runStep(s1, e1, "Max hang"), "timed_reps")
+	hang.Test = ptr("load")
+	hang.RepSeconds = ptr(7)
+	day := func(d string) time.Time {
+		t.Helper()
+		v, err := time.Parse(time.DateOnly, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	logged := func(d string, kg *float64, finish bool) {
+		t.Helper()
+		ld := day(d)
+		run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now(), LocalDate: &ld})
+		run = putBody(t, ctx, pool, ada, run, hang)
+		f, problems := db.RunFields{Name: run.Name, Body: run.Body, StartedAt: run.StartedAt, LocalDate: run.LocalDate, BodyweightKG: kg}.Clean()
+		if len(problems) != 0 {
+			t.Fatalf("problems %v", problems)
+		}
+		if _, err := db.UpdateRun(ctx, pool, ada, run.ID, f); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ReplaceSets(ctx, pool, ada, run.ID, s1, []db.SetFields{{Seconds: ptr(7), WeightKG: ptr(20.0)}}); err != nil {
+			t.Fatal(err)
+		}
+		if finish {
+			if _, err := db.FinishRun(ctx, pool, ada, run.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	logged("2026-03-01", nil, true)
+	logged("2026-03-02", ptr(70.0), true)
+	logged("2026-03-03", ptr(99.0), false)
+	logged("2026-03-04", nil, true)
+	logged("2026-03-05", ptr(72.5), true)
+
+	list, err := db.ListSets(ctx, pool, ada, day("2026-03-01"), day("2026-03-05"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range list {
+		w := "none"
+		if s.BodyweightKG != nil {
+			w = fmt.Sprintf("%.1f on %s", *s.BodyweightKG, s.BodyweightDate.Format(time.DateOnly))
+		}
+		got = append(got, w)
+	}
+	want := []string{"none", "70.0 on 2026-03-02", "70.0 on 2026-03-02", "72.5 on 2026-03-05"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("weights %v, want %v: none before the first, the run's own, the newest earlier finished one, and never a later one", got, want)
+	}
+
+	history, err := db.ExerciseHistory(ctx, pool, ada, e1)
+	if err != nil || len(history) != 4 || history[0].BodyweightKG == nil || *history[0].BodyweightKG != 72.5 || history[3].BodyweightKG != nil || history[0].PlannedSeconds == nil || *history[0].PlannedSeconds != 7 {
+		t.Fatalf("history %+v, %v, want the same look-up, newest first, and the step's planned hang", history, err)
+	}
+}
+
+func TestRunRefusesAnImpossibleBodyweight(t *testing.T) {
+	_, problems := db.RunFields{Name: "Open", StartedAt: time.Now(), BodyweightKG: ptr(5.0)}.Clean()
+	if problems["bodyweight_kg"] == "" {
+		t.Fatalf("problems %v, want bodyweight_kg named", problems)
 	}
 }

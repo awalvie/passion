@@ -1,6 +1,6 @@
 import { request, RequestFailed } from './api';
 import { addDays, daysBetween } from './dates';
-import { formatDuration } from './exercise';
+import { formatDuration, sideCount, type Sides, type TestMetric } from './exercise';
 import { loadGrades } from './grades';
 import { localToday } from './plan';
 import type { Section as PlanSection, Step } from './template';
@@ -21,6 +21,10 @@ export type Run = {
 	elapsed_seconds: number | null;
 	place: string | null;
 	notes: string | null;
+	// Your weight that day in kg, typed only where a test needs it.
+	bodyweight_kg: number | null;
+	// Counts the changes to the body, and goes back with the next body write.
+	revision: number;
 	sets: LoggedSet[];
 	climbs: Climb[];
 } & Journal;
@@ -96,6 +100,8 @@ export type ClimbFields = {
 	goes: Go[];
 	seconds: number | null;
 	stars: number | null;
+	// A short name to tell the climb apart, up to 40 characters.
+	label?: string | null;
 	focus: string | null;
 	notes: string | null;
 };
@@ -128,6 +134,9 @@ export type RunSummary = {
 	finished_at: string | null;
 	elapsed_seconds: number | null;
 	place: string | null;
+	bodyweight_kg?: number | null;
+	rpe: number | null;
+	energy: number | null;
 	// Missing from the runs kept on the phone.
 	has_journal?: boolean;
 };
@@ -149,6 +158,11 @@ export type HistorySession = {
 	run: string;
 	name: string;
 	local_date: string;
+	// The weight a test result is read against, and what the run planned.
+	bodyweight_kg?: number | null;
+	bodyweight_date?: string | null;
+	planned_seconds?: number | null;
+	planned_reps?: number | null;
 	sets: LoggedSet[];
 	climbs: Climb[];
 };
@@ -158,7 +172,7 @@ export type HistorySession = {
 export async function loadExerciseHistory(id: string, name: string | null) {
 	const [{ sessions }, exercise, { grades }] = await Promise.all([
 		request<{ sessions: HistorySession[] }>('GET', `/api/v1/exercises/${id}/history`),
-		request<{ name: string; per_side: boolean }>('GET', `/api/v1/exercises/${id}`).catch((e) => {
+		request<{ name: string; sides: Sides; test: TestMetric | null }>('GET', `/api/v1/exercises/${id}`).catch((e) => {
 			if (e instanceof RequestFailed && e.status === 404) return null;
 			throw e;
 		}),
@@ -167,7 +181,8 @@ export async function loadExerciseHistory(id: string, name: string | null) {
 	return {
 		sessions,
 		name: exercise?.name ?? name ?? 'Exercise',
-		perSide: exercise?.per_side ?? false,
+		sides: exercise ? sideCount(exercise) : 1,
+		test: exercise?.test ?? null,
 		scales: grades.scales
 	};
 }
@@ -182,6 +197,7 @@ export function toRunBody(r: Run) {
 		elapsed_seconds: r.elapsed_seconds,
 		place: r.place,
 		notes: r.notes,
+		bodyweight_kg: r.bodyweight_kg,
 		sleep: r.sleep,
 		energy: r.energy,
 		rpe: r.rpe,

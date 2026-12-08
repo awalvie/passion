@@ -20,7 +20,7 @@ type errorBody struct {
 // swagger:model errorDetail
 type errorDetail struct {
 	// One of validation_failed, invalid_credentials, unauthenticated,
-	// not_found or internal.
+	// not_found, conflict or internal.
 	//
 	// example: validation_failed
 	Code string `json:"code"`
@@ -37,6 +37,7 @@ const (
 	CodeInvalidCredentials = "invalid_credentials"
 	CodeUnauthenticated    = "unauthenticated"
 	CodeNotFound           = "not_found"
+	CodeConflict           = "conflict"
 	CodeInternal           = "internal"
 )
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmSheet } from './confirm.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { describe, request } from './api';
@@ -89,7 +90,7 @@
 	}
 
 	async function remove() {
-		if (!editing || !confirm(`Remove “${editing.text}”?`)) return;
+		if (!editing || !(await confirmSheet({ title: 'Remove this goal?', text: editing.text, ok: 'Remove', danger: true }))) return;
 		saving = true;
 		error = '';
 		try {

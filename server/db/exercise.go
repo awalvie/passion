@@ -28,15 +28,19 @@ type Exercise struct {
 	Source *string  `db:"source"`
 	Tags   []string `db:"tags"`
 
-	Sets            *int  `db:"sets"`
-	Reps            *int  `db:"reps"`
-	SetRestSeconds  *int  `db:"set_rest_seconds"`
-	RepSeconds      *int  `db:"rep_seconds"`
-	RepRestSeconds  *int  `db:"rep_rest_seconds"`
-	PrepSeconds     *int  `db:"prep_seconds"`
-	DurationSeconds *int  `db:"duration_seconds"`
-	PerSide         bool  `db:"per_side"`
-	Ladder          []int `db:"ladder"`
+	Sets              *int   `db:"sets"`
+	Reps              *int   `db:"reps"`
+	SetRestSeconds    *int   `db:"set_rest_seconds"`
+	RepSeconds        *int   `db:"rep_seconds"`
+	RepRestSeconds    *int   `db:"rep_rest_seconds"`
+	PrepSeconds       *int   `db:"prep_seconds"`
+	DurationSeconds   *int   `db:"duration_seconds"`
+	Sides             string `db:"sides"`
+	SideSwitchSeconds *int   `db:"side_switch_seconds"`
+	Ladder            []int  `db:"ladder"`
+
+	Test      *string `db:"test"`
+	TargetPct *int    `db:"target_pct"`
 
 	Media []Media `db:"media"`
 
@@ -54,15 +58,23 @@ type ExerciseFields struct {
 	Source *string  `json:"source"`
 	Tags   []string `json:"tags"`
 
-	Sets            *int  `json:"sets"`
-	Reps            *int  `json:"reps"`
-	SetRestSeconds  *int  `json:"set_rest_seconds"`
-	RepSeconds      *int  `json:"rep_seconds"`
-	RepRestSeconds  *int  `json:"rep_rest_seconds"`
-	PrepSeconds     *int  `json:"prep_seconds"`
-	DurationSeconds *int  `json:"duration_seconds"`
-	PerSide         bool  `json:"per_side"`
-	Ladder          []int `json:"ladder"`
+	Sets              *int   `json:"sets"`
+	Reps              *int   `json:"reps"`
+	SetRestSeconds    *int   `json:"set_rest_seconds"`
+	RepSeconds        *int   `json:"rep_seconds"`
+	RepRestSeconds    *int   `json:"rep_rest_seconds"`
+	PrepSeconds       *int   `json:"prep_seconds"`
+	DurationSeconds   *int   `json:"duration_seconds"`
+	Sides             string `json:"sides"`
+	SideSwitchSeconds *int   `json:"side_switch_seconds"`
+	Ladder            []int  `json:"ladder"`
+
+	// Test marks an exercise whose result is followed: load or reps.
+	Test *string `json:"test"`
+
+	// TargetPct is the share of the newest max hang test, as total load, a
+	// timed exercise hangs with. Nil is no target.
+	TargetPct *int `json:"target_pct"`
 
 	Media []Media `json:"media"`
 }
@@ -97,15 +109,37 @@ func (f ExerciseFields) Clean() (ExerciseFields, map[string]string) {
 
 	// The table checks none of these, and a column holds at most a 32-bit int.
 	for column, n := range map[string]*int{
-		"sets":             f.Sets,
-		"reps":             f.Reps,
-		"set_rest_seconds": f.SetRestSeconds,
-		"rep_seconds":      f.RepSeconds,
-		"rep_rest_seconds": f.RepRestSeconds,
-		"prep_seconds":     f.PrepSeconds,
-		"duration_seconds": f.DurationSeconds,
+		"sets":                f.Sets,
+		"reps":                f.Reps,
+		"set_rest_seconds":    f.SetRestSeconds,
+		"rep_seconds":         f.RepSeconds,
+		"rep_rest_seconds":    f.RepRestSeconds,
+		"prep_seconds":        f.PrepSeconds,
+		"duration_seconds":    f.DurationSeconds,
+		"side_switch_seconds": f.SideSwitchSeconds,
 	} {
 		checkCount(n, column, problems)
+	}
+
+	switch f.Sides {
+	case "":
+		f.Sides = "none"
+	case "none", "sequential", "alternate":
+	default:
+		problems["sides"] = "must be none, sequential or alternate"
+	}
+
+	f.Test = optional(f.Test)
+	if f.Test != nil && *f.Test != "load" && *f.Test != "reps" {
+		problems["test"] = "must be load or reps"
+	}
+
+	if f.TargetPct != nil {
+		if f.Kind != "timed_reps" {
+			problems["target_pct"] = "only a timed exercise has a target"
+		} else if *f.TargetPct < 1 || *f.TargetPct > 150 {
+			problems["target_pct"] = "must be between 1 and 150"
+		}
 	}
 
 	f = cleanLadder(f, problems)
@@ -220,22 +254,29 @@ func (f ExerciseFields) args() pgx.NamedArgs {
 	if media == nil {
 		media = []Media{}
 	}
+	sides := f.Sides
+	if sides == "" {
+		sides = "none"
+	}
 	return pgx.NamedArgs{
-		"name":             f.Name,
-		"kind":             f.Kind,
-		"notes":            f.Notes,
-		"source":           f.Source,
-		"tags":             tags,
-		"sets":             f.Sets,
-		"reps":             f.Reps,
-		"set_rest_seconds": f.SetRestSeconds,
-		"rep_seconds":      f.RepSeconds,
-		"rep_rest_seconds": f.RepRestSeconds,
-		"prep_seconds":     f.PrepSeconds,
-		"duration_seconds": f.DurationSeconds,
-		"per_side":         f.PerSide,
-		"ladder":           f.Ladder,
-		"media":            media,
+		"name":                f.Name,
+		"kind":                f.Kind,
+		"notes":               f.Notes,
+		"source":              f.Source,
+		"tags":                tags,
+		"sets":                f.Sets,
+		"reps":                f.Reps,
+		"set_rest_seconds":    f.SetRestSeconds,
+		"rep_seconds":         f.RepSeconds,
+		"rep_rest_seconds":    f.RepRestSeconds,
+		"prep_seconds":        f.PrepSeconds,
+		"duration_seconds":    f.DurationSeconds,
+		"sides":               sides,
+		"side_switch_seconds": f.SideSwitchSeconds,
+		"ladder":              f.Ladder,
+		"test":                f.Test,
+		"target_pct":          f.TargetPct,
+		"media":               media,
 	}
 }
 
@@ -247,11 +288,11 @@ func CreateExercise(ctx context.Context, pool *pgxpool.Pool, owner string, f Exe
 		INSERT INTO exercise (
 			owner, name, kind, notes, source, tags,
 			sets, reps, set_rest_seconds, rep_seconds, rep_rest_seconds, prep_seconds,
-			duration_seconds, per_side, ladder, media)
+			duration_seconds, sides, side_switch_seconds, ladder, test, target_pct, media)
 		VALUES (
 			@owner, @name, @kind, @notes, @source, @tags,
 			@sets, @reps, @set_rest_seconds, @rep_seconds, @rep_rest_seconds, @prep_seconds,
-			@duration_seconds, @per_side, @ladder, @media)
+			@duration_seconds, @sides, @side_switch_seconds, @ladder, @test, @target_pct, @media)
 		RETURNING *`, args)
 	if err != nil {
 		return Exercise{}, fmt.Errorf("insert exercise: %w", err)
@@ -302,7 +343,7 @@ func UpdateExercise(ctx context.Context, pool *pgxpool.Pool, owner, id string, f
 			sets = @sets, reps = @reps, set_rest_seconds = @set_rest_seconds,
 			rep_seconds = @rep_seconds, rep_rest_seconds = @rep_rest_seconds,
 			prep_seconds = @prep_seconds, duration_seconds = @duration_seconds,
-			per_side = @per_side, ladder = @ladder, media = @media
+			sides = @sides, side_switch_seconds = @side_switch_seconds, ladder = @ladder, test = @test, target_pct = @target_pct, media = @media
 		WHERE id = @id AND owner = @owner
 		RETURNING *`, args)
 	if err != nil {

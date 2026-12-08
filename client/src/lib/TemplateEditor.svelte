@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { confirmSheet } from './confirm.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { describe, RequestFailed } from '$lib/api';
-	import { kindOf, loadExercises, type Exercise } from '$lib/exercise';
+	import { kindOf, loadExercises, sideCount, type Exercise } from '$lib/exercise';
 	import ExerciseList from '$lib/ExerciseList.svelte';
 	import FormBar from '$lib/FormBar.svelte';
 	import NewExercise from '$lib/NewExercise.svelte';
@@ -229,9 +230,9 @@
 		newSection = '';
 	}
 
-	function removeSection(i: number) {
+	async function removeSection(i: number) {
 		const n = draft.sections[i].items.length;
-		if (n && !confirm('Remove this section and all its exercises?')) return;
+		if (n && !(await confirmSheet({ title: 'Remove this section?', text: 'Its exercises go with it.', ok: 'Remove', danger: true }))) return;
 		const [gone] = draft.sections.splice(i, 1);
 		if (addTo === gone) addTo = draft.sections[0];
 	}
@@ -349,7 +350,7 @@
 	{#if shown && 'step' in shown}
 		{#key shown.step}
 			<StepEditor bind:step={shown.step} id="pane-step" skip={wide.current ? rowCounts : []} />
-			<RecentRuns exercise={shown.step.exercise} sides={shown.step.per_side ? 2 : 1} />
+			<RecentRuns exercise={shown.step.exercise} sides={sideCount(shown.step)} />
 		{/key}
 	{:else if shown && 'choice' in shown}
 		<div class="flex flex-col gap-3.5">

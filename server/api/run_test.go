@@ -626,7 +626,7 @@ func TestListRunsSaysEachRunsZoneAndWhetherItHasAJournal(t *testing.T) {
 
 	startRunFor(t, h, ada, `{"name": "Plain", "local_date": "2026-03-03"}`)
 	noted := startRunFor(t, h, ada, `{"name": "Noted", "local_date": "2026-03-05"}`)
-	body := runRequestFrom(t, noted, func(b map[string]any) { b["went_well"] = "Heel hooks" })
+	body := runRequestFrom(t, noted, func(b map[string]any) { b["went_well"] = "Heel hooks"; b["rpe"] = 7; b["energy"] = 4 })
 	if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+noted.ID, ada, body); rec.Code != http.StatusOK {
 		t.Fatalf("put: status %d: %s", rec.Code, rec.Body)
 	}
@@ -661,7 +661,239 @@ func TestListRunsSaysEachRunsZoneAndWhetherItHasAJournal(t *testing.T) {
 			t.Fatalf("run %d is %v, want %s in Europe/Oslo, has_journal %v, finished %v", i, r, want.name, want.journal, want.finished)
 		}
 	}
+	if runs[0]["rpe"] != float64(7) || runs[0]["energy"] != float64(4) || runs[1]["rpe"] != nil || runs[1]["energy"] != nil {
+		t.Fatalf("runs %v, want Noted's rpe 7 and energy 4, and none on Plain", runs)
+	}
 	if got := list(bob); len(got) != 0 {
 		t.Fatalf("Bob sees %v, want none of Ada's runs", got)
+	}
+}
+
+func TestUpdateRunRefusesAStaleRevision(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	run := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+
+	body := runRequestFrom(t, run, func(b map[string]any) { b["place"] = "Home" })
+	rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, body)
+	if rec.Code != http.StatusOK || decodeRun(t, rec).Revision != run.Revision+1 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	rec = send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, body)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status %d: %s, want 409 for the old revision", rec.Code, rec.Body)
+	}
+}
+
+// QA: an old cached client sends no revision. The write goes through, and it
+// moves the revision on so a newer client's copy goes stale.
+func TestUpdateRunWithoutRevisionIsAccepted(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	run := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+
+	old := runRequestFrom(t, run, func(b map[string]any) { delete(b, "revision"); b["place"] = "Home" })
+	rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, old)
+	if rec.Code != http.StatusOK || decodeRun(t, rec).Revision != run.Revision+1 {
+		t.Fatalf("status %d: %s, want 200 and the revision moved on", rec.Code, rec.Body)
+	}
+	null := runRequestFrom(t, run, func(b map[string]any) { b["revision"] = nil })
+	if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, null); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s, want a null revision to mean none", rec.Code, rec.Body)
+	}
+}
+
+// QA: the 409 answers in the one error shape, and a stranger's run stays a
+// 404 even with a revision, so the check does not say the run exists.
+func TestUpdateRunStaleAnswersInTheErrorShapeAndHidesOthersRuns(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	bob := signedIn(t, h, "bob@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	run := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+
+	body := runRequestFrom(t, run, func(b map[string]any) { b["revision"] = run.Revision + 5 })
+	rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, body)
+	var e struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || rec.Code != http.StatusConflict || e.Error.Code != "conflict" || e.Error.Message == "" {
+		t.Fatalf("status %d: %s, want 409 with a code and a message", rec.Code, rec.Body)
+	}
+	if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, bob, body); rec.Code != http.StatusNotFound {
+		t.Fatalf("status %d for someone else's run with a revision, want 404: %s", rec.Code, rec.Body)
+	}
+}
+
+// QA: a revision no int4 can hold, or one that is not a number, is the
+// caller's mistake, not a 500.
+func TestUpdateRunRefusesAnImpossibleRevision(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	run := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+
+	for name, v := range map[string]any{"too big": 3000000000, "a string": "3", "a fraction": 1.5} {
+		body := runRequestFrom(t, run, func(b map[string]any) { b["revision"] = v })
+		rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, body)
+		if rec.Code >= 500 {
+			t.Errorf("revision %s: status %d: %s, want a 4xx", name, rec.Code, rec.Body)
+		}
+	}
+}
+
+// QA: sets and climbs carry no revision, so two devices logging the same step
+// replace each other's sets. This pins today's behaviour: the last write wins
+// and the body revision does not move.
+func TestSetWritesDoNotMoveTheRevision(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	run := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+	step := run.Sections[0].Items[0].Step.ID
+
+	if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID+"/steps/"+step+"/sets", ada, `{"sets":[{"reps":5}]}`); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+		t.Fatalf("sets: %d %s", rec.Code, rec.Body)
+	}
+	rec := send(t, h, http.MethodGet, "/api/v1/runs/"+run.ID, ada, "")
+	if got := decodeRun(t, rec).Revision; got != run.Revision {
+		t.Fatalf("revision %d after a set write, want %d", got, run.Revision)
+	}
+}
+
+func TestRunKeepsItsBodyweight(t *testing.T) {
+	h := newTestServer(t)
+	ada := signedIn(t, h, "ada@example.com")
+	run := startRunFor(t, h, ada, `{"name": "Open"}`)
+
+	put := func(kg any) *httptest.ResponseRecorder {
+		body := runRequestFrom(t, run, func(b map[string]any) { b["bodyweight_kg"] = kg; delete(b, "revision") })
+		return send(t, h, http.MethodPut, "/api/v1/runs/"+run.ID, ada, body)
+	}
+	rec := put(71.25)
+	var got runResponse
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.BodyweightKG == nil || *got.BodyweightKG != 71.25 {
+		t.Fatalf("status %d: %s, want the weight kept", rec.Code, rec.Body)
+	}
+	if rec := put(5); rec.Code != http.StatusUnprocessableEntity || decodeBody(t, rec).Error.Fields["bodyweight_kg"] == "" {
+		t.Fatalf("status %d: %s, want 422 naming bodyweight_kg", rec.Code, rec.Body)
+	}
+	rec = put(nil)
+	got = runResponse{}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.BodyweightKG != nil {
+		t.Fatalf("status %d: %s, want null to clear it", rec.Code, rec.Body)
+	}
+}
+
+const newRunID = "0199c3a0-0000-7000-8000-0000000000b1"
+
+// A run the phone made is sent with PUT and its own id. Sending it twice, as a
+// retry after a lost answer does, leaves one run.
+func TestPutMakesARunOnceWhateverTheRetries(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	tpl := createSessionTemplate(t, h, ada, sessionBody("Power", hang, hang))
+	seed := startRunFor(t, h, ada, `{"template": "`+tpl.ID+`"}`)
+
+	body := runRequestFrom(t, seed, func(b map[string]any) { b["template"] = tpl.ID; b["revision"] = 0 })
+	for range 2 {
+		rec := send(t, h, http.MethodPut, "/api/v1/runs/"+newRunID, ada, body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+	}
+
+	rec := send(t, h, http.MethodGet, "/api/v1/runs/"+newRunID, ada, "")
+	got := decodeRun(t, rec)
+	if got.ID != newRunID || got.Template == nil || *got.Template != tpl.ID || len(got.Plan) != 1 || got.Timezone == "" {
+		t.Fatalf("run %+v, want the template's plan and the account's zone", got)
+	}
+	list := send(t, h, http.MethodGet, "/api/v1/runs", ada, "")
+	var runs runListResponse
+	if err := json.Unmarshal(list.Body.Bytes(), &runs); err != nil {
+		t.Fatal(err)
+	}
+	if len(runs.Runs) != 2 {
+		t.Fatalf("%d runs, want the seed and one made by PUT", len(runs.Runs))
+	}
+}
+
+func TestPutMakesAnOpenRun(t *testing.T) {
+	h := newTestServer(t)
+	ada := signedIn(t, h, "ada@example.com")
+	seed := startRunFor(t, h, ada, `{"name": "Open session"}`)
+
+	body := runRequestFrom(t, seed, func(b map[string]any) { b["revision"] = 0 })
+	rec := send(t, h, http.MethodPut, "/api/v1/runs/"+newRunID, ada, body)
+	got := decodeRun(t, rec)
+	if rec.Code != http.StatusOK || got.Template != nil || got.Plan != nil || got.Name != "Open session" {
+		t.Fatalf("status %d: %s, want an open run", rec.Code, rec.Body)
+	}
+}
+
+func TestPutWillNotMakeWhatItShouldNot(t *testing.T) {
+	h, pool := newTestServerWithPool(t)
+	ada := signedIn(t, h, "ada@example.com")
+	bob := signedIn(t, h, "bob@example.com")
+	hang := insertShipped(t, pool, "Max Hangs")
+	bobs := createSessionTemplate(t, h, bob, sessionBody("Bob's", hang, hang))
+	seed := startRunFor(t, h, ada, `{"name": "Open session"}`)
+
+	t.Run("someone else's template", func(t *testing.T) {
+		body := runRequestFrom(t, seed, func(b map[string]any) { b["template"] = bobs.ID; b["revision"] = 0 })
+		rec := send(t, h, http.MethodPut, "/api/v1/runs/"+newRunID, ada, body)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status %d: %s, want 422", rec.Code, rec.Body)
+		}
+	})
+	t.Run("a run deleted since", func(t *testing.T) {
+		body := runRequestFrom(t, seed, func(b map[string]any) { b["revision"] = 2 })
+		if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+newRunID, ada, body); rec.Code != http.StatusNotFound {
+			t.Fatalf("status %d: %s, want 404", rec.Code, rec.Body)
+		}
+	})
+	t.Run("no revision", func(t *testing.T) {
+		body := runRequestFrom(t, seed, func(b map[string]any) { delete(b, "revision") })
+		if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+newRunID, ada, body); rec.Code != http.StatusNotFound {
+			t.Fatalf("status %d: %s, want 404, as before", rec.Code, rec.Body)
+		}
+	})
+	t.Run("someone else's run id", func(t *testing.T) {
+		theirs := startRunFor(t, h, bob, `{"name": "Bob's"}`)
+		body := runRequestFrom(t, seed, func(b map[string]any) { b["revision"] = 0 })
+		if rec := send(t, h, http.MethodPut, "/api/v1/runs/"+theirs.ID, ada, body); rec.Code != http.StatusNotFound {
+			t.Fatalf("status %d: %s, want 404", rec.Code, rec.Body)
+		}
+		if got := decodeRun(t, send(t, h, http.MethodGet, "/api/v1/runs/"+theirs.ID, bob, "")); got.Name != "Bob's" {
+			t.Fatalf("run %+v, want Bob's untouched", got)
+		}
+	})
+}
+
+func TestListRunsOpenOnly(t *testing.T) {
+	h := newTestServer(t)
+	ada := signedIn(t, h, "ada@example.com")
+	done := startRunFor(t, h, ada, `{"name": "Done"}`)
+	startRunFor(t, h, ada, `{"name": "Open"}`)
+	if rec := send(t, h, http.MethodPost, "/api/v1/runs/"+done.ID+"/finish", ada, ""); rec.Code != http.StatusOK {
+		t.Fatalf("finish: status %d: %s", rec.Code, rec.Body)
+	}
+
+	for url, want := range map[string]int{"/api/v1/runs": 2, "/api/v1/runs?finished=false": 1} {
+		var runs runListResponse
+		if err := json.Unmarshal(send(t, h, http.MethodGet, url, ada, "").Body.Bytes(), &runs); err != nil {
+			t.Fatal(err)
+		}
+		if len(runs.Runs) != want {
+			t.Fatalf("%s listed %d runs, want %d", url, len(runs.Runs), want)
+		}
 	}
 }

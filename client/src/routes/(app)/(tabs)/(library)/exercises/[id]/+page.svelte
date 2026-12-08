@@ -1,14 +1,16 @@
 <script lang="ts">
+import { confirmSheet } from '$lib/confirm.svelte';
 	import { notice } from '$lib/notice.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { describe, request } from '$lib/api';
-	import { allCounts, fieldLabel, kindOf, setByLadder, summary, toBody, toDraft, type Count, type Exercise } from '$lib/exercise';
+	import { allCounts, fieldLabel, kindOf, setByLadder, sideCount, summary, toBody, toDraft, type Count, type Exercise } from '$lib/exercise';
 	import ExerciseForm from '$lib/ExerciseForm.svelte';
 	import ExerciseHistory from '$lib/ExerciseHistory.svelte';
 	import FormBar from '$lib/FormBar.svelte';
 	import FormError from '$lib/FormError.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import Menu from '$lib/Menu.svelte';
 	import NavBar from '$lib/NavBar.svelte';
 	import Section from '$lib/Section.svelte';
@@ -76,7 +78,7 @@
 
 	// The copy is your own, so it can be changed even when this one is built in.
 	async function duplicate() {
-		if (busy || (dirty() && !confirm('Discard your unsaved changes?'))) return;
+		if (busy || (dirty() && !(await confirmSheet({ title: 'Discard your unsaved changes?', ok: 'Discard', danger: true })))) return;
 		error = '';
 		busy = true;
 		try {
@@ -96,8 +98,7 @@
 
 	async function retire() {
 		if (busy) return;
-		if (!confirm(`Retire “${saved.name}”? It leaves your library. Sessions that use it keep their copy.`))
-			return;
+		if (!(await confirmSheet({ title: `Retire “${saved.name}”?`, text: 'It leaves your library. Sessions that use it keep their copy.', ok: 'Retire', danger: true }))) return;
 		error = '';
 		busy = true;
 		try {
@@ -134,12 +135,10 @@
 	<div class="order-first flex flex-col gap-3.5">
 		{#if wide.current && from}
 			<div class="flex">
-				<a
-					href={from}
-					class="inline-flex h-11 items-center gap-0.5 rounded-full bg-surface pr-4 pl-2.5 text-[15px] font-bold text-ink shadow-card-sm"
-				>
-					<Icon name="chevron-left" size="1.25rem" stroke={2.4} />Session
-				</a>
+				<Pill href={from} class="gap-0.5">
+					{#snippet icon()}<Icon name="chevron-left" size="1.25rem" stroke={2.4} />{/snippet}
+					Session
+				</Pill>
 			</div>
 		{/if}
 		<header class="flex items-start gap-3">
@@ -151,18 +150,9 @@
 			</div>
 			{#if wide.current && !locked}
 				{#if dirty()}
-					<button
-						type="button"
-						class="flex h-11 items-center rounded-full bg-surface px-4 text-[15px] font-bold text-ink shadow-card-sm"
-						onclick={() => (draft = toDraft(saved))}>Cancel</button
-					>
+					<Pill onclick={() => (draft = toDraft(saved))}>Cancel</Pill>
 				{/if}
-				<button
-					type="submit"
-					form="exercise-form"
-					class="flex h-11 items-center rounded-full bg-tint px-5 text-[15px] font-bold text-on-tint shadow-tint disabled:opacity-50"
-					disabled={busy}>{busy ? 'Saving…' : 'Save'}</button
-				>
+				<Pill variant="tint" type="submit" form="exercise-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Pill>
 			{/if}
 			{#if wide.current || !locked}{@render menu()}{/if}
 		</header>
@@ -185,7 +175,7 @@
 						>
 					{/if}
 				{/snippet}
-				<ExerciseHistory sessions={data.sessions} scales={data.scales} sides={saved.per_side ? 2 : 1} {rows} href={(s) => `/history/${s.run}`} />
+				<ExerciseHistory sessions={data.sessions} scales={data.scales} sides={sideCount(saved)} test={saved.test} {rows} href={(s) => `/history/${s.run}`} />
 			</Section>
 		{/if}
 	</div>

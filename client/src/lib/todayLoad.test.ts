@@ -39,6 +39,8 @@ const summary = (id: string, over: Partial<RunSummary> = {}): RunSummary => ({
 	finished_at: null,
 	elapsed_seconds: null,
 	place: null,
+	rpe: null,
+	energy: null,
 	...over
 });
 
@@ -95,13 +97,13 @@ test('the tabs layout keeps an unfinished run live until 04:00, then calls it st
 		summary('forgotten', { local_date: '2026-10-20', started_at: '2026-10-20T17:30:00+02:00' }),
 		summary('finished', { local_date: '2026-10-24', finished_at: '2026-10-24T20:00:00+02:00' })
 	];
-	routes({ '/api/v1/runs': { runs } });
+	routes({ '/api/v1/runs': (url: string) => ({ runs: url.includes('finished=false') ? runs.filter((r) => r.finished_at === null) : runs }) });
 
 	at('2026-10-25T01:30:00Z');
 	let got = await layout({ url: new URL('http://x/') });
 	expect(got.live.id).toBe('late');
 	expect(got.stale.map((r: RunSummary) => r.id)).toStrictEqual(['forgotten']);
-	expect(got.runs).toStrictEqual(runs);
+	expect(got.openRuns).toStrictEqual(runs.slice(0, 2));
 
 	at('2026-10-25T03:00:00Z');
 	got = await (await loaders()).layout({ url: new URL('http://x/') });
@@ -145,7 +147,7 @@ test('the tabs layout offers the runs this phone holds when there is no signal',
 
 	const got = await layout({ url: new URL('http://x/') });
 
-	expect(got.runs).toBeNull();
+	expect(got.openRuns).toBeNull();
 	expect(got.live.id).toBe('today');
 	expect(got.stale.map((r: RunSummary) => r.id)).toStrictEqual(['forgotten']);
 });
@@ -153,15 +155,15 @@ test('the tabs layout offers the runs this phone holds when there is no signal',
 test('the tabs layout treats a server error as no signal, and shows any other refusal', async () => {
 	const { layout } = await loaders();
 	vi.stubGlobal('fetch', vi.fn(async () => answer({ error: { code: 'boom', message: 'down' } }, 502)));
-	expect((await layout({ url: new URL('http://x/') })).runs).toBeNull();
+	expect((await layout({ url: new URL('http://x/') })).openRuns).toBeNull();
 
 	vi.stubGlobal('fetch', vi.fn(async () => answer({ error: { code: 'forbidden', message: 'no' } }, 403)));
 	await expect((await loaders()).layout({ url: new URL('http://x/') })).rejects.toThrow('no');
 });
 
 // Today. 2026-10-25 is a Sunday.
-const account = { '/api/v1/accounts/me': { timezone: 'Europe/Oslo' } };
-const parent = (over: Record<string, unknown> = {}) => async () => ({ live: null, stale: [], runs: [summary('r')], ...over });
+const account = { '/api/v1/accounts/me': { timezone: 'Europe/Oslo' }, '/api/v1/runs': { runs: [summary('r', { finished_at: '2026-10-25T09:30:00+01:00' })] } };
+const parent = (over: Record<string, unknown> = {}) => async () => ({ live: null, stale: [], openRuns: [], ...over });
 
 test('Today on a Sunday asks for last week to the end of next, and keeps this week apart', async () => {
 	at('2026-10-25T10:00:00Z');
@@ -232,6 +234,7 @@ test('Today looks for centres only for someone with no runs yet', async () => {
 	at('2026-10-25T10:00:00Z');
 	const table = {
 		...account,
+		'/api/v1/runs': { runs: [] as RunSummary[] },
 		'/api/v1/scheduled-sessions': { days: [] },
 		'/api/v1/cycles': { cycles: [] },
 		'/api/v1/session-templates': { session_templates: [] },
@@ -239,15 +242,33 @@ test('Today looks for centres only for someone with no runs yet', async () => {
 	};
 	const { page } = await loaders();
 	let asked = routes(table);
-	expect((await page({ parent: parent({ runs: [] }) })).centres).toBe(1);
+	expect((await page({ parent: parent() })).centres).toBe(1);
 	expect(asked).toContain('/api/v1/centres');
 
-	asked = routes(table);
+	asked = routes({ ...table, '/api/v1/runs': { runs: [summary('r')] } });
 	expect((await (await loaders()).page({ parent: parent() })).centres).toBeNull();
 	expect(asked).not.toContain('/api/v1/centres');
+});
 
-	asked = routes(table);
-	expect((await (await loaders()).page({ parent: parent({ runs: null }) })).centres).toBeNull();
+test('Today reads its own runs: finished ones and no open one is not a first week', async () => {
+	at('2026-10-25T10:00:00Z');
+	const done = summary('done', { finished_at: '2026-10-25T09:30:00+01:00' });
+	const asked = routes({
+		...account,
+		'/api/v1/runs': (url: string) => ({ runs: url.includes('finished=false') ? [] : [done] }),
+		'/api/v1/scheduled-sessions': { days: [] },
+		'/api/v1/cycles': { cycles: [] },
+		'/api/v1/session-templates': { session_templates: [] },
+		'/api/v1/centres': { centres: [{ id: 'c', name: 'Gym', sessions: [] }] }
+	});
+	const { layout, page } = await loaders();
+
+	const tabs = await layout({ url: new URL('http://x/') });
+	const got = await page({ parent: async () => tabs });
+
+	expect(tabs.openRuns).toStrictEqual([]);
+	expect(got.runs).toStrictEqual([done]);
+	expect(got.centres).toBeNull();
 	expect(asked).not.toContain('/api/v1/centres');
 });
 
@@ -260,8 +281,8 @@ test('Today still opens with no signal, and shows a refusal as an error', async 
 			throw new TypeError('fetch failed');
 		})
 	);
-	const got = await page({ parent: parent({ runs: null }) });
-	expect(got).toMatchObject({ offline: true, week: [], days: [], next: null, cycles: [], library: [], centres: null });
+	const got = await page({ parent: parent() });
+	expect(got).toMatchObject({ offline: true, runs: null, week: [], days: [], next: null, cycles: [], library: [], centres: null });
 	expect(got.monday).toBe(mondayOf(got.today));
 
 	vi.stubGlobal('fetch', vi.fn(async () => answer({ error: { code: 'forbidden', message: 'no' } }, 403)));

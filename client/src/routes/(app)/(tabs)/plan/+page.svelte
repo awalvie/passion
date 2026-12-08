@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Offline from '$lib/Offline.svelte';
+	import Page from '$lib/Page.svelte';
 	import AddSession from '$lib/AddSession.svelte';
 	import Button from '$lib/Button.svelte';
 	import Empty from '$lib/Empty.svelte';
@@ -163,7 +165,7 @@
 	/>
 {/snippet}
 
-<div class="flex flex-col gap-3.5 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-8 lg:mx-auto lg:max-w-[1280px] lg:px-8 lg:pt-3">
+<Page class="flex flex-col gap-3.5 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:pt-3">
 	<header class="flex items-start justify-between gap-3">
 		<h1 class="page-title px-1">Plan</h1>
 		<div class="flex items-center gap-3">
@@ -196,7 +198,7 @@
 	<div class="lg:hidden">{@render views()}</div>
 
 	{#if data.offline}
-		<p class="rounded-3xl bg-surface p-[18px] text-[15px] font-semibold text-ink-2 shadow-card">No signal. The plan needs one to load.</p>
+		<Offline what="the plan" />
 	{:else if goalsView}
 		<PlanGoals goals={data.goals} cycles={data.cycles} today={data.today} wide={wide.current} onedit={openGoal} onadd={() => openGoal(null)} />
 	{:else if calendarView}
@@ -393,7 +395,7 @@
 			{/if}
 		</div>
 	{/if}
-</div>
+</Page>
 
 {#if !data.offline}
 	<AddSession bind:open={adding} templates={data.templates} days={data.days} timeOff={data.timeOff} today={data.today} day={calendarView || wide.current ? selected : data.today} />

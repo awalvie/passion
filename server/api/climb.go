@@ -79,6 +79,11 @@ type climbRequest struct {
 	// example: 2
 	Stars *int `json:"stars"`
 
+	// A short name to tell it apart, up to 40 characters.
+	//
+	// example: green, door wall
+	Label *string `json:"label"`
+
 	// What you meant to work on, set before the climb.
 	//
 	// example: Heel hooks
@@ -233,6 +238,7 @@ func (req climbRequest) fields() db.ClimbFields {
 		Goes:        req.Goes,
 		Seconds:     req.Seconds,
 		Stars:       req.Stars,
+		Label:       req.Label,
 		Focus:       req.Focus,
 		Notes:       req.Notes,
 	}
@@ -258,6 +264,7 @@ func toClimbBody(c db.Climb) climbBody {
 			Goes:        c.Goes,
 			Seconds:     c.Seconds,
 			Stars:       c.Stars,
+			Label:       c.Label,
 			Focus:       c.Focus,
 			Notes:       c.Notes,
 		},

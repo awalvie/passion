@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/Page.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { describe } from '$lib/api';
@@ -9,6 +10,7 @@
 	import GoalCards from '$lib/GoalCards.svelte';
 	import HeroCard from '$lib/HeroCard.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import Empty from '$lib/Empty.svelte';
 	import Menu from '$lib/Menu.svelte';
 	import { DayActions } from '$lib/dayActions.svelte';
@@ -20,7 +22,7 @@
 	import SessionIcon, { iconState } from '$lib/SessionIcon.svelte';
 	import { plural } from '$lib/text';
 	import { request } from '$lib/api';
-	import { trends, trendWeeks, type DatedClimb } from '$lib/progress';
+	import { sessionTrends, trendWeeks, type DatedClimb } from '$lib/progress';
 	import Topo from '$lib/Topo.svelte';
 	import TrendTile from '$lib/TrendTile.svelte';
 	import { topTopo } from '$lib/topo';
@@ -163,12 +165,10 @@
 		// Nothing in the last four weeks leaves no figure to show.
 		if (!recent || !ran.some((r) => r.local_date >= weeks[4].from)) return [];
 		const first = finished.reduce((d, r) => (r.local_date < d ? r.local_date : d), data.today);
-		const t = trends(ran, recent, weeks, first);
+		const t = sessionTrends(ran, recent, weeks, first);
 		return [
-			{ label: 'Hours a week', t: t.hours, unit: 'h', view: 'time' },
-			{ label: 'Climbs a week', t: t.climbs, unit: '', view: 'climbs' },
-			{ label: 'Send rate', t: t.sent, unit: '%', view: 'climbs' },
-			{ label: 'Flash rate', t: t.flash, unit: '%', view: 'climbs' }
+			{ label: 'Sessions a week', t: t.sessions, unit: '', view: 'time' },
+			{ label: 'Climbs a session', t: t.perSession, unit: '', view: 'climbs' }
 		];
 	});
 	// The weights of the shown day's first session last time, as its own page
@@ -211,9 +211,9 @@
 	class="absolute inset-x-0 top-0 h-80 w-full text-[var(--topo)] [mask-image:linear-gradient(#000_30%,transparent)]"
 />
 
-<div class="relative pt-[env(safe-area-inset-top)] lg:mx-auto lg:max-w-[1200px] lg:px-4 lg:pb-8">
+<Page class="relative pt-[env(safe-area-inset-top)]">
 	<div class="flex flex-col">
-		<header class="flex items-start justify-between gap-3 px-4 pt-3">
+		<header class="flex items-start justify-between gap-3 pt-3">
 			<div class="px-1">
 				<h1 class="page-title">
 					{other ? formatDate(shown, { weekday: 'long' }) : 'Today'}
@@ -224,14 +224,9 @@
 			</div>
 			<div class="flex min-w-0 items-center gap-2">
 				{#if other}
-					<a
-						href="/"
-						class="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] font-bold text-ink shadow-card-sm"
-						data-sveltekit-replacestate
-						data-sveltekit-noscroll
-					>
+					<Pill href="/" class="shrink-0" data-sveltekit-replacestate data-sveltekit-noscroll>
 						<Icon name="undo-2" size="1.125rem" />Today
-					</a>
+					</Pill>
 				{/if}
 				<a href="/profile" class="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-card-sm md:hidden" aria-label="Profile">
 					<Icon name="settings" size="1.25rem" />
@@ -239,9 +234,9 @@
 			</div>
 		</header>
 
-		<div class="px-4"><FormError message={error} /></div>
+		<div><FormError message={error} /></div>
 
-		<section class="mx-4 mt-3.5 rounded-3xl bg-surface pt-1 pb-4 shadow-card lg:hidden">
+		<section class="mt-3.5 rounded-3xl bg-surface pt-1 pb-4 shadow-card lg:hidden">
 			{@render strip()}
 		</section>
 
@@ -249,7 +244,7 @@
 		<div class="contents lg:flex lg:flex-col">
 
 		{#if settingUp}
-			<HeroCard>
+			<HeroCard class="mt-3.5">
 				<button
 					type="button"
 					class="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full bg-white/10 text-on-hero"
@@ -259,7 +254,7 @@
 					<Icon name="x" size="1.125rem" stroke={2.4} />
 				</button>
 				<p class="text-xs font-semibold tracking-[0.06em] text-on-hero-2 uppercase">Get set up</p>
-				<h2 class="mt-1 pr-10 text-[32px] leading-tight font-extrabold tracking-tight">Your first week</h2>
+				<h2 class="mt-1 pr-10 page-title">Your first week</h2>
 				<ul class="mt-2 flex flex-col">
 					{#each setup as s (s.text)}
 						<li>
@@ -294,7 +289,7 @@
 			{/each}
 			{#if done.length}
 				{#each done as r, i (r.id)}
-					<HeroCard>
+					<HeroCard class="mt-3.5">
 						<div class="relative">
 							<a href="/history/{r.id}" class="absolute -inset-[18px] rounded-[inherit]" aria-label="Open {r.name}"></a>
 							<div class="flex items-center gap-3">
@@ -308,18 +303,18 @@
 				{/each}
 			{:else if other && !planned.length}
 				{#if !stale.length}
-					<section class="mx-4 mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
+					<section class="mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
 						<p class="text-[28px] leading-tight font-extrabold tracking-tight">Nothing on this day</p>
 					</section>
 				{/if}
 			{:else if !planned.length}
 				{#if offline}
-					<section class="mx-4 mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
+					<section class="mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
 						<p class="text-[28px] leading-tight font-extrabold tracking-tight">No signal</p>
 						<p class="mt-1 text-[15px] font-semibold text-ink-2">The plan cannot load. A running session still works.</p>
 					</section>
 				{:else if data.next}
-					<HeroCard>
+					<HeroCard class="mt-3.5">
 						<div class="relative">
 							<div class="flex items-center gap-3">
 								<span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-on-hero"><Icon name="moon" size="1.25rem" /></span>
@@ -328,7 +323,7 @@
 						</div>
 					</HeroCard>
 				{:else if !settingUp}
-					<div class="mx-4 mt-3.5">
+					<div class="mt-3.5">
 						<Empty title="Nothing planned" text="Plan your week, or log a session as you go."><div class="lg:w-60"><Button href="/plan">Plan your week</Button></div></Empty>
 					</div>
 				{/if}
@@ -338,7 +333,7 @@
 		</div>
 
 		{#if stale.length}
-			<ul class="mx-4 mt-3.5 rounded-3xl bg-surface px-[18px] py-1 shadow-card">
+			<ul class="mt-3.5 rounded-3xl bg-surface px-[18px] py-1 shadow-card">
 				{#each stale as r (r.id)}
 					<li class="list-row flex items-center gap-2">
 						<a href="/run/{r.id}/finish" class="flex min-h-[68px] min-w-0 flex-1 items-center gap-3">
@@ -358,19 +353,19 @@
 		{@render prepare()}
 
 		{#if tiles.length && !offline}
-			<section class="mx-4 mt-6 hidden lg:block">
+			<section class="mt-6 hidden lg:block">
 				<div class="relative flex items-center justify-between px-1">
 					<a href="/history/progress?view=time&range=4w&from=/" class="flex h-11 items-center gap-1 text-xl font-bold tracking-tight">Last 4 weeks<Icon name="chevron-right" size="1.125rem" stroke={2.4} /></a>
-					<Info text="Each figure is a week on average over the last 4 weeks, and its change is on the 4 weeks before. The bars are the 8 weeks: the 4 before pale, the last 4 green." />
+					<Info text="Each figure is an average over the last 4 weeks. Climbs a session counts only sessions with climbs. The change is on the 4 weeks before, which the dashed line shows. Each bar is a week." />
 				</div>
-				<ul class="mt-1 grid grid-cols-4 gap-3.5">
+				<ul class="mt-1 grid grid-cols-2 gap-3.5">
 					{#each tiles.filter((t) => t.t.now !== null) as t (t.label)}<TrendTile label={t.label} t={t.t} unit={t.unit} href="/history/progress?view={t.view}&range=4w&from=/" />{/each}
 				</ul>
 			</section>
 		{/if}
 		</div>
 		<div class="contents lg:flex lg:flex-col">
-		<section class="mx-4 mt-3.5 hidden rounded-3xl bg-surface pt-1 pb-4 shadow-card lg:block">
+		<section class="mt-3.5 hidden rounded-3xl bg-surface pt-1 pb-4 shadow-card lg:block">
 			{@render strip()}
 		</section>
 		{#if !offline && !other}{@render actions('max-lg:hidden')}{/if}
@@ -379,8 +374,8 @@
 		{/if}
 
 		{#if data.pinned.length}
-			<a href="/journal" class="mx-4 mt-3.5 hidden h-11 items-center gap-1 px-1 text-[15px] font-bold lg:flex">Pinned<span class="text-ink-3"><Icon name="chevron-right" size="1rem" /></span></a>
-			<section class="mx-4 mt-3.5 lg:mt-0 rounded-3xl bg-surface px-[18px] pt-4 shadow-card lg:pt-1 {data.pinned.length > 2 ? 'pb-1' : 'pb-2'}">
+			<a href="/journal" class="mt-3.5 hidden h-11 items-center gap-1 px-1 text-[15px] font-bold lg:flex">Pinned<span class="text-ink-3"><Icon name="chevron-right" size="1rem" /></span></a>
+			<section class="mt-3.5 lg:mt-0 rounded-3xl bg-surface px-[18px] pt-4 shadow-card lg:pt-1 {data.pinned.length > 2 ? 'pb-1' : 'pb-2'}">
 				<div class="flex items-baseline justify-between lg:hidden">
 					<h2 class="text-[15px] font-bold">Pinned</h2>
 					<a href="/journal" class="-my-3 flex h-11 items-center gap-0.5 text-xs font-bold text-ink">Journal<Icon name="chevron-right" size="14px" /></a>
@@ -407,10 +402,10 @@
 		</div>
 
 	</div>
-</div>
+</Page>
 
 {#snippet startButton(d: ScheduledDay)}
-	<Button disabled={starting !== null} onclick={() => start({ scheduled: d.id })}>{starting === d.id ? 'Starting…' : 'Start'}</Button>
+	<Button disabled={starting !== null} onclick={() => start({ scheduled: d.id, template: d.template })}>{starting === d.id ? 'Starting…' : 'Start'}</Button>
 {/snippet}
 
 {#snippet usual(d: ScheduledDay, faint: string)}
@@ -420,7 +415,7 @@
 
 {#snippet prepare()}
 	{#if ahead}
-		<section class="mx-4 mt-6 hidden lg:block">
+		<section class="mt-6 hidden lg:block">
 			<h2 class="px-1 text-xl font-bold tracking-tight">Next</h2>
 			<div class="relative mt-2 rounded-3xl bg-surface p-[18px] shadow-card">
 				<a href="/templates/{ahead.template}?from=/" class="flex items-center gap-3">
@@ -455,7 +450,7 @@
 {/snippet}
 
 {#snippet actions(cls: string)}
-	<div class="{cls} mx-4 mt-3.5 flex rounded-3xl bg-surface shadow-card">
+	<div class="{cls} mt-3.5 flex rounded-3xl bg-surface shadow-card">
 		{#if !live}<button type="button" disabled={starting !== null} onclick={() => start({ name: 'Open session' })} class="flex h-14 flex-1 items-center justify-center gap-2 text-[15px] font-semibold disabled:opacity-50"><Icon name="plus" size="1.125rem" stroke={2.2} />{starting === 'open' ? 'Starting…' : 'Open session'}</button><span class="my-3 w-px bg-line"></span>{/if}
 		<a href={wide.current ? '/journal?new=1' : '/journal/new?from=/'} class="flex h-14 flex-1 items-center justify-center gap-2 text-[15px] font-semibold"><Icon name="pencil" size="1.125rem" stroke={2.2} />Journal entry</a>
 	</div>
@@ -467,7 +462,7 @@
 
 {#snippet sessionSlot(d: ScheduledDay, primary: boolean)}
 	{#if d.status === 'missed' || other}
-	<section class="mx-4 mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
+	<section class="mt-3.5 rounded-3xl bg-surface p-[18px] shadow-card">
 		<div class="flex items-center gap-3">
 			<a href="/templates/{d.template}?from=/" class="flex min-w-0 flex-1 items-center gap-3">
 				<SessionIcon icon={d.template_icon} name={d.template_name} state={iconState(d, data.today)} size={44} />
@@ -481,7 +476,7 @@
 		{#if d.status !== 'missed'}{@render panels(d, 'bg-well', 'border-line', 'text-ink-2')}{/if}
 	</section>
 	{:else}
-	<HeroCard>
+	<HeroCard class="mt-3.5">
 		<div class="relative">
 			<a href="/templates/{d.template}?from=/" class="absolute -inset-[18px] rounded-[inherit]" aria-label="Open {d.template_name}"></a>
 			<div class="flex items-center gap-3">
@@ -498,7 +493,7 @@
 {/snippet}
 
 {#snippet liveSlot(run: Run)}
-	<HeroCard>
+	<HeroCard class="mt-3.5">
 		<div class="flex items-center gap-3">
 			<a href="/run/{run.id}" class="flex min-w-0 flex-1 items-center gap-3" aria-label="Back to {run.name}">
 				<SessionIcon icon={sessionsById.get(run.template ?? '')?.icon ?? null} name={run.name} size={44} />

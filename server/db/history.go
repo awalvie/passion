@@ -15,8 +15,14 @@ type HistoryRun struct {
 	Run       string    `db:"id"`
 	Name      string    `db:"name"`
 	LocalDate time.Time `db:"local_date"`
-	Sets      []Set     `db:"-"`
-	Climbs    []Climb   `db:"-"`
+	Bodyweight
+
+	// What the run's step for the exercise planned: seconds a hang and reps a
+	// set. A result is told from a set cut short by them.
+	PlannedSeconds *int    `db:"planned_seconds"`
+	PlannedReps    *int    `db:"planned_reps"`
+	Sets           []Set   `db:"-"`
+	Climbs         []Climb `db:"-"`
 }
 
 // ExerciseHistory is every finished run that logged the exercise, newest day
@@ -30,7 +36,15 @@ func ExerciseHistory(ctx context.Context, pool *pgxpool.Pool, owner, exercise st
 	}
 
 	rows, err := pool.Query(ctx, `
-		SELECT r.id, r.name, r.local_date FROM run r
+		SELECT r.id, r.name, r.local_date, bw.kg AS bodyweight_kg, bw.day AS bodyweight_date,
+			pl.seconds AS planned_seconds, pl.reps AS planned_reps FROM run r
+		`+bodyweightJoin+`
+		LEFT JOIN LATERAL (
+			SELECT (item->'step'->>'rep_seconds')::int AS seconds, (item->'step'->>'reps')::int AS reps
+			FROM jsonb_array_elements(r.body->'sections') section, jsonb_array_elements(section->'items') item
+			WHERE item->'step'->>'exercise' = $2::uuid::text
+			LIMIT 1
+		) pl ON true
 		WHERE r.owner = $1 AND r.finished_at IS NOT NULL AND (
 			EXISTS (SELECT 1 FROM run_set s WHERE s.run = r.id AND s.exercise = $2)
 			OR EXISTS (SELECT 1 FROM climb c WHERE c.run = r.id AND c.exercise = $2))

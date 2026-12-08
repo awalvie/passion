@@ -1,3 +1,4 @@
+import { askSheet, confirmSheet } from './confirm.svelte';
 import { goto } from '$app/navigation';
 import { RequestFailed, request, unreachable } from './api';
 import { newId } from './id';
@@ -11,12 +12,14 @@ import {
 	type ClimbFields,
 	type Run,
 	type RunChoice,
+	type RunSection,
 	type RunStep,
 	type SetFields
 } from './run';
-import type { Exercise } from './exercise';
+import { sideCount, type Exercise } from './exercise';
+import { localToday } from './plan';
 import { pendingPrefix, timerPrefix } from './session';
-import { toStep, type Step } from './template';
+import { templateOn, toStep, type Section, type Step } from './template';
 import { reading, rows, timedRows, timeline } from './timeline';
 import { readTimers } from './timerStore';
 
@@ -24,10 +27,16 @@ import { readTimers } from './timerStore';
 // older one, since each carries the whole list or the whole run.
 type Write = { seq: number; method: 'PUT' | 'DELETE'; url: string; body?: unknown };
 
+export type RefusedWrite = Write & { message: string };
+
+const storedVersion = 1;
+
 // opened holds when each step was first reached, so a reload keeps its time.
 type Stored = {
+	v?: number;
 	run: Run;
 	writes: Write[];
+	refusedWrites?: RefusedWrite[];
 	opened?: Record<string, number>;
 	drafts?: Record<string, ClimbDraft>;
 	journal?: RunJournal;
@@ -45,7 +54,12 @@ const storageKey = (id: string) => `${pendingPrefix}${id}`;
 function readStored(id: string): Stored | null {
 	try {
 		const raw = localStorage.getItem(storageKey(id));
-		return raw ? (JSON.parse(raw) as Stored) : null;
+		if (!raw) return null;
+		const stored = JSON.parse(raw) as Stored;
+		// A copy from before versions had this shape. One from another version
+		// is left alone, since a newer build may still want it.
+		if (stored.v !== undefined && stored.v !== storedVersion) return null;
+		return stored;
 	} catch {
 		localStorage.removeItem(storageKey(id));
 		return null;
@@ -66,7 +80,7 @@ export function storedRuns(): Run[] {
 // journal entry written during the run outlives it, so one still on the phone
 // is sent first.
 export async function discardRun(run: { id: string; name: string }): Promise<boolean> {
-	if (!confirm(`Discard “${run.name}”? Everything logged in it is deleted. Entries you wrote in the Journal stay.`)) return false;
+	if (!(await confirmSheet({ title: `Discard “${run.name}”?`, text: 'Everything logged in it is deleted. Entries you wrote in the Journal stay.', ok: 'Discard', danger: true }))) return false;
 	for (const w of readStored(run.id)?.writes.filter((w) => w.url.startsWith('/api/v1/journal/')) ?? []) {
 		try {
 			await request(w.method, w.url, w.body);
@@ -74,10 +88,34 @@ export async function discardRun(run: { id: string; name: string }): Promise<boo
 			if (unreachable(e)) throw e;
 		}
 	}
-	await request('DELETE', `/api/v1/runs/${run.id}`);
+	try {
+		await request('DELETE', `/api/v1/runs/${run.id}`);
+	} catch (e) {
+		// A run made with no signal may never have reached the server.
+		if (!(e instanceof RequestFailed && e.status === 404)) throw e;
+	}
 	localStorage.removeItem(storageKey(run.id));
 	localStorage.removeItem(`${timerPrefix}${run.id}`);
 	return true;
+}
+
+// unsentWrites counts the changes that have not reached the server: those
+// still queued and those it refused. The open run is read from memory, which
+// is ahead of the phone's copy when storage failed.
+export function unsentWrites(): number {
+	const open = openRun.run?.id;
+	const kept = Object.keys(localStorage)
+		.filter((k) => k.startsWith(pendingPrefix))
+		.map((k) => {
+			let stored: Stored | null = null;
+			try {
+				stored = JSON.parse(localStorage.getItem(k) ?? 'null');
+			} catch {
+			}
+			return { id: k.slice(pendingPrefix.length), n: (stored?.writes?.length ?? 0) + (stored?.refusedWrites?.length ?? 0) };
+		});
+	const here = openRun.run ? openRun.writes.length + openRun.refusedWrites.length : 0;
+	return kept.reduce((n, k) => n + (k.id === open ? Math.max(k.n, here) : k.n), open && !kept.some((k) => k.id === open) ? here : 0);
 }
 
 // storedRun is this phone's copy of a run, if it holds one.
@@ -91,8 +129,9 @@ export function storedRun(id: string): Run | null {
 class OpenRun {
 	run = $state<Run | null>(null);
 	writes = $state<Write[]>([]);
-	// A write the server refused. It is dropped, and this says why.
 	refused = $state('');
+	refusedWrites = $state<RefusedWrite[]>([]);
+	storageFailed = $state(false);
 	// True while writes wait after a send that did not reach the server.
 	stalled = $state(false);
 	// The step the person last had open on this phone.
@@ -100,16 +139,23 @@ class OpenRun {
 	journal = $state<RunJournal | null>(null);
 	#seq = 0;
 	#flushing = false;
+	#resent = new Set<number>();
+	// Every url this tab has queued or read from the phone's copy. A write in
+	// the copy with another url came from a second tab on the same run.
+	#known = new Set<string>();
 	#openedAt = new Map<string, number>();
 	#drafts = new Map<string, ClimbDraft>();
 
 	async load(id: string) {
+		const stored = readStored(id);
 		if (this.run?.id !== id) {
 			this.refused = '';
 			this.stalled = false;
+			this.storageFailed = false;
+			this.#known.clear();
+			this.refusedWrites = stored?.refusedWrites ?? [];
+			this.journal = stored?.journal ?? null;
 		}
-		const stored = readStored(id);
-		if (this.run?.id !== id) this.journal = stored?.journal ?? null;
 		for (const [step, at] of Object.entries(stored?.opened ?? {})) {
 			if (!this.#openedAt.has(step)) this.#openedAt.set(step, at);
 		}
@@ -120,12 +166,19 @@ class OpenRun {
 			this.run = stored!.run;
 			this.writes = stored!.writes;
 			this.#seq = Math.max(0, ...stored!.writes.map((w) => w.seq));
+			for (const w of stored!.writes) this.#known.add(w.url);
 			void this.flush();
 		};
-		// Unsent writes make the phone's copy newer than the server's.
-		if (stored?.writes.length) return useStored();
+		// Unsent writes make the phone's copy newer than the server's, and so
+		// does a refused one, which the server does not have.
+		if (stored?.writes.length || stored?.refusedWrites?.length) return useStored();
+		const queued = this.#seq;
 		try {
-			this.run = await request<Run>('GET', `/api/v1/runs/${id}`);
+			const fetched = await request<Run>('GET', `/api/v1/runs/${id}`);
+			// A change made while the GET was out is not in it. The local run
+			// keeps it, and the server's revision check catches up the rest.
+			if (this.#seq !== queued && this.run?.id === id) return void this.flush();
+			this.run = fetched;
 			this.writes = [];
 			this.#store();
 		} catch (e) {
@@ -158,7 +211,10 @@ class OpenRun {
 	use(run: Run | null) {
 		this.run = run;
 		this.writes = [];
+		this.#known.clear();
 		this.refused = '';
+		this.refusedWrites = [];
+		this.storageFailed = false;
 		this.stalled = false;
 		this.here = null;
 		this.journal = null;
@@ -238,7 +294,15 @@ class OpenRun {
 	// saveBody sends the whole run after a change to its sections or fields.
 	saveBody() {
 		const run = this.run!;
-		this.#queue('PUT', `/api/v1/runs/${run.id}`, toRunBody($state.snapshot(run) as Run));
+		const body = toRunBody($state.snapshot(run) as Run);
+		// Until the server has the run, each body can be the one that makes it.
+		const made = run.revision === 0 ? (run.scheduled ? { scheduled: run.scheduled } : { template: run.template }) : {};
+		this.#queue('PUT', `/api/v1/runs/${run.id}`, { ...body, ...made });
+	}
+
+	setBodyweight(kg: number | null) {
+		this.run!.bodyweight_kg = kg;
+		this.saveBody();
 	}
 
 	// opened notes when the person first reached a step on this phone, which is
@@ -387,7 +451,7 @@ class OpenRun {
 		const done = rows(phases, reading(phases, t.clock, Date.now(), t.leftAt), t.short);
 		const logged = setsOf(run, step.id);
 		if (done.length <= logged.length) return;
-		this.setSets(step, timedRows(step, phases, done, logged, t.weight));
+		this.setSets(step, timedRows(step, phases, done, logged, t.weight, t.right));
 	}
 
 	// unskip brings a skipped step back, with nothing logged.
@@ -406,7 +470,7 @@ class OpenRun {
 
 	// removeSet drops one of a step's sets, and what it logged if it was done.
 	removeSet(step: RunStep, i: number, count: number) {
-		const sides = step.per_side ? 2 : 1;
+		const sides = sideCount(step);
 		const logged = setsOf(this.run!, step.id);
 		const keep = logged.filter((_, k) => Math.floor(k / sides) !== i);
 		step.sets = Math.max(0, count - 1);
@@ -438,7 +502,47 @@ class OpenRun {
 		this.saveBody();
 	}
 
+	// The body goes as it is now, since the copy that was refused is out of date.
+	retry() {
+		const list = this.refusedWrites;
+		this.refusedWrites = [];
+		this.refused = '';
+		this.#resent.clear();
+		const bodyUrl = `/api/v1/runs/${this.run!.id}`;
+		for (const { url, method, body } of list) {
+			if (url === bodyUrl) this.saveBody();
+			else if (!this.writes.some((w) => w.url === url)) this.#queue(method, url, body);
+		}
+		this.#store();
+		void this.flush();
+	}
+
+	async confirmFinish(): Promise<boolean> {
+		const n = this.refusedWrites.length;
+		if (!n) return true;
+		const what = n === 1 ? '1 change did not save' : `${n} changes did not save`;
+		const a = await askSheet({ title: `${what}`, text: 'Retry sends them again. Discard and finish drops them.', ok: 'Retry', alt: 'Discard and finish' });
+		if (a === 'ok') this.retry();
+		if (a !== 'alt') return false;
+		this.dropRefused();
+		return true;
+	}
+
+	dropRefused() {
+		const run = this.run;
+		for (const { url } of this.refusedWrites) {
+			const step = /\/steps\/([^/]+)\/sets$/.exec(url)?.[1];
+			const climb = /\/climbs\/([^/]+)$/.exec(url)?.[1];
+			if (run && step) run.sets = run.sets.filter((x) => x.step !== step);
+			if (run && climb) run.climbs = run.climbs.filter((c) => c.id !== climb);
+		}
+		this.refusedWrites = [];
+		this.refused = '';
+		this.#store();
+	}
+
 	#queue(method: Write['method'], url: string, body?: unknown) {
+		this.#known.add(url);
 		this.writes = [...this.writes.filter((w) => w.url !== url), { seq: ++this.#seq, method, url, body }];
 		this.#store();
 		void this.flush();
@@ -450,19 +554,62 @@ class OpenRun {
 		const run = this.run;
 		if (!run) return;
 		try {
+			this.#adopt(run.id);
 			const steps = new Set(stepsOf(run).map((s) => s.id));
 			const opened = Object.fromEntries([...this.#openedAt].filter(([step]) => steps.has(step)));
 			const drafts = Object.fromEntries([...this.#drafts].filter(([step]) => steps.has(step)));
 			const stored: Stored = {
+				v: storedVersion,
 				run: $state.snapshot(run) as Run,
 				writes: $state.snapshot(this.writes),
+				refusedWrites: $state.snapshot(this.refusedWrites),
 				opened,
 				drafts,
 				journal: $state.snapshot(this.journal) ?? undefined
 			};
 			localStorage.setItem(storageKey(run.id), JSON.stringify(stored));
+			this.storageFailed = false;
 		} catch {
-			/* the queue in memory still sends */
+			// The queue in memory still sends. An older copy must not stay, or a
+			// reload would replay it over what was written since.
+			this.storageFailed = true;
+			try {
+				localStorage.removeItem(storageKey(run.id));
+			} catch {
+			}
+		}
+	}
+
+	// Another tab on the same run shares the phone's copy, so its writes are
+	// taken in before this tab's queue overwrites them.
+	#adopt(id: string) {
+		for (const w of readStored(id)?.writes ?? []) {
+			if (this.#known.has(w.url)) continue;
+			this.#known.add(w.url);
+			this.writes = [...this.writes, { ...w, seq: ++this.#seq }];
+		}
+	}
+
+	#refuse(w: Write, message: string) {
+		this.refused = message;
+		this.refusedWrites = [...this.refusedWrites.filter((r) => r.url !== w.url), { ...w, message }];
+	}
+
+	// The body is queued again from the merge, so its next send names the new revision.
+	async #catchUp(runId: string): Promise<boolean> {
+		try {
+			const server = await request<Run>('GET', `/api/v1/runs/${runId}`);
+			if (this.run?.id !== runId) return false;
+			const local = $state.snapshot(this.run) as Run;
+			const merged = mergeServer(local, server, $state.snapshot(this.writes));
+			this.run.sections = merged.sections;
+			this.run.sets = merged.sets;
+			this.run.climbs = merged.climbs;
+			this.run.revision = server.revision;
+			this.saveBody();
+			return true;
+		} catch {
+			return false;
 		}
 	}
 
@@ -485,18 +632,42 @@ class OpenRun {
 		this.#flushing = true;
 		const runId = this.run.id;
 		const bodyUrl = `/api/v1/runs/${runId}`;
+		let conflicts = 0;
 		try {
 			while (this.writes.length && this.run?.id === runId) {
 				const w = this.writes.find((x) => x.url === bodyUrl) ?? this.writes[0];
 				const { seq, method, url, body } = $state.snapshot(w);
+				const revision = this.run.revision;
+				const sent = url === bodyUrl && revision !== undefined ? { ...(body as unknown as Record<string, unknown>), revision } : body;
 				try {
-					await request(method, url, body, AbortSignal.timeout(10_000));
+					const done = await request<Partial<Run> | undefined>(method, url, sent, AbortSignal.timeout(10_000));
+					this.refusedWrites = this.refusedWrites.filter((r) => r.url !== url);
+					if (url === bodyUrl && typeof done?.revision === 'number' && this.run?.id === runId) this.run.revision = done.revision;
 				} catch (e) {
-					if (!(e instanceof RequestFailed) || (e.status !== 404 && e.status !== 422)) {
+					if (!(e instanceof RequestFailed)) {
 						this.stalled = true;
 						return;
 					}
-					if (!(e.status === 404 && method === 'DELETE')) this.refused = e.error.message;
+					if (e.status === 409 && url === bodyUrl) {
+						if (++conflicts > 3 || !(await this.#catchUp(runId))) {
+							this.stalled = true;
+							return;
+						}
+						continue;
+					}
+					if (e.status !== 404 && e.status !== 422) {
+						this.stalled = true;
+						return;
+					}
+					if (e.status === 404 && method === 'DELETE') {
+					} else if (e.status === 404 && url !== bodyUrl && /\/(sets|climbs\/[^/]+)$/.test(url) && !this.#resent.has(seq)) {
+						// The step may only be missing because the body never got there.
+						this.#resent.add(seq);
+						this.saveBody();
+						continue;
+					} else {
+						this.#refuse({ seq, method, url, body }, e.error.message);
+					}
 				}
 				if (this.run?.id !== runId) return;
 				this.stalled = false;
@@ -512,6 +683,39 @@ class OpenRun {
 	}
 }
 
+// mergeServer puts the server's copy of a run under this phone's. Steps the
+// server has and the phone lacks come back, even one the phone deleted, since
+// a restored step is better than a lost set. Sets and climbs the phone still
+// has to send stay as they are; the rest follow the server.
+function mergeServer(local: Run, server: Run, writes: Write[]): Run {
+	const have = new Set(stepsOf(local).map((s) => s.id));
+	const offers = new Set([
+		...local.sections.flatMap((s) => s.items.flatMap((i) => (i.choice ? [i.choice.id] : []))),
+		...stepsOf(local).flatMap((s) => (s.from_choice ? [s.from_choice.id] : []))
+	]);
+	for (const from of server.sections) {
+		for (const item of from.items) {
+			if (item.step ? have.has(item.step.id) : offers.has(item.choice.id)) continue;
+			let into = local.sections.find((s) => s.name === from.name);
+			if (!into) local.sections.push((into = { name: from.name, notes: from.notes, items: [] }));
+			into.items.push(item);
+		}
+	}
+	const queued = (re: RegExp) => new Set(writes.flatMap((w) => re.exec(w.url)?.[1] ?? []));
+	const setSteps = queued(/\/steps\/([^/]+)\/sets$/);
+	const climbIds = queued(/\/climbs\/([^/]+)$/);
+	const known = new Set(stepsOf(server).map((s) => s.id));
+	local.sets = [
+		...local.sets.filter((s) => setSteps.has(s.step) || !known.has(s.step)),
+		...server.sets.filter((s) => !setSteps.has(s.step))
+	];
+	local.climbs = [
+		...local.climbs.filter((c) => climbIds.has(c.id) || !known.has(c.step)),
+		...server.climbs.filter((c) => !climbIds.has(c.id))
+	];
+	return local;
+}
+
 export const openRun = new OpenRun();
 
 addEventListener('online', () => void openRun.flush());
@@ -522,12 +726,59 @@ document.addEventListener('visibilitychange', () => {
 	else (document.activeElement as HTMLElement | null)?.blur();
 });
 
-export type StartBody = { scheduled: string } | { template: string } | { name: string };
+export type StartBody = { scheduled: string; template: string } | { template: string } | { name: string };
 
-// startRun is never retried: a second POST would start a second run.
+// startRun makes the run on the phone and shows it at once. Its first write is
+// the PUT that makes it on the server, retried like any other, so a start with
+// no signal costs nothing and a second send makes no second run. It waits a
+// moment for the first send, so a run that reaches the server is there when
+// Today reads the list.
 export async function startRun(body: StartBody): Promise<Run> {
-	const run = await request<Run>('POST', '/api/v1/runs', body);
+	const t = 'template' in body ? await templateOn(body.template) : null;
+	const zone = localStorage.getItem('passion-zone') ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const now = new Date();
+	const run: Run = {
+		id: newId(),
+		template: t?.id ?? null,
+		scheduled: 'scheduled' in body ? body.scheduled : null,
+		name: t?.name ?? ('name' in body ? body.name.trim() : ''),
+		plan: t ? structuredClone(t.sections) : null,
+		sections: t ? toRunSections(t.sections) : [],
+		started_at: now.toISOString(),
+		timezone: zone,
+		local_date: localToday(zone, now),
+		finished_at: null,
+		elapsed_seconds: null,
+		place: null,
+		notes: null,
+		bodyweight_kg: null,
+		revision: 0,
+		sets: [],
+		climbs: [],
+		sleep: null,
+		energy: null,
+		rpe: null,
+		focus: null,
+		setting: null,
+		went_well: null,
+		next_focus: null
+	};
 	// The last run's unsent writes stay stored, and go when it opens again.
 	openRun.use(run);
+	openRun.saveBody();
+	let timer: ReturnType<typeof setTimeout>;
+	await Promise.race([openRun.flush(), new Promise((r) => (timer = setTimeout(r, 2000)))]);
+	clearTimeout(timer!);
 	return run;
+}
+
+function toRunSections(sections: Section[]): RunSection[] {
+	return structuredClone(sections).map((s) => ({
+		...s,
+		items: s.items.map((item) =>
+			item.step
+				? { step: { ...item.step, id: newId(), status: null, run_notes: null, elapsed_seconds: null } }
+				: { choice: { ...item.choice, id: newId(), skipped: false } }
+		)
+	}));
 }

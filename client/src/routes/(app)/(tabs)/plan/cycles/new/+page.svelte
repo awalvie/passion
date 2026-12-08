@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/Page.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -88,7 +89,7 @@
 	{/snippet}
 </FormBar>
 
-<form class="flex min-h-[calc(100dvh-4rem)] flex-col gap-3.5 px-4 pt-1 lg:mx-auto lg:w-full lg:max-w-[1280px] lg:px-8" onsubmit={next}>
+<Page bottom={false}><form class="flex min-h-[calc(100dvh-4rem)] flex-col gap-3.5 pt-1" onsubmit={next}>
 	<ol class="grid grid-cols-4 gap-1.5" aria-hidden="true">
 		{#each [1, 2, 3, 4] as s (s)}
 			<li class="h-1 rounded-full {s <= step ? 'bg-ink' : 'bg-well'}"></li>
@@ -212,6 +213,6 @@
 			</section>
 		{/if}
 	</div>
-</form>
+</form></Page>
 
 <GoalSheet bind:open={goalOpen} goals={draft.goals} index={goalIndex} onsave={(next) => (draft.goals = next)} />

@@ -136,5 +136,39 @@ export function templateFieldLabel(path: string): string {
 
 // loadTemplates is the template list, which leaves out retired templates.
 export async function loadTemplates(): Promise<SessionTemplate[]> {
-	return (await request<{ session_templates: SessionTemplate[] }>('GET', '/api/v1/session-templates')).session_templates;
+	const list = (await request<{ session_templates: SessionTemplate[] }>('GET', '/api/v1/session-templates')).session_templates;
+	rememberTemplates(list);
+	return list;
+}
+
+// The phone keeps the templates it has read, so a session can start with no
+// signal. A newer read replaces a template; one the list no longer holds stays.
+export const templatesKey = 'passion-templates';
+
+export function rememberedTemplates(): SessionTemplate[] {
+	try {
+		return JSON.parse(localStorage.getItem(templatesKey) ?? '[]');
+	} catch {
+		return [];
+	}
+}
+
+export function rememberTemplates(list: SessionTemplate[]) {
+	try {
+		const kept = new Map(rememberedTemplates().map((t) => [t.id, t]));
+		for (const t of list) kept.set(t.id, t);
+		localStorage.setItem(templatesKey, JSON.stringify([...kept.values()]));
+	} catch {
+		// A full storage only costs the offline start.
+	}
+}
+
+// templateOn is a template from the phone's copy, or from the server when
+// there is none.
+export async function templateOn(id: string): Promise<SessionTemplate> {
+	const held = rememberedTemplates().find((t) => t.id === id);
+	if (held) return held;
+	const t = await request<SessionTemplate>('GET', `/api/v1/session-templates/${id}`);
+	rememberTemplates([t]);
+	return t;
 }

@@ -93,6 +93,18 @@ With Docker, add two lines to the `app` service:
 The server loads private catalogs when it starts. It loads them only for owners who have an
 account. If a new owner signs up, restart the server.
 
+## Reset a password
+
+There is no reset by email. On the server, run the `resetpassword` command with the account's
+email and give the new password on standard input. It must be 8 to 128 characters. Every device
+signed in to that account is signed out.
+
+```sh
+read -rs PW && echo "$PW" | docker compose exec -T app /usr/local/bin/passion resetpassword ada@example.com
+```
+
+With the binary, run `./passion resetpassword ada@example.com` with the same `DATABASE_URL`.
+
 ## Backups
 
 The migrations go forward only. To go back to an earlier version, you must restore a backup.

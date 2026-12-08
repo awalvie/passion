@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import Offline from './Offline.svelte';
 	import { choiceMeta, loadTemplates, type Section, type SessionTemplate } from './template';
 	import { plural } from './text';
 
@@ -13,10 +14,14 @@
 
 	let templates = $state<SessionTemplate[] | null>(null);
 	let failed = $state(false);
-	loadTemplates().then(
-		(t) => (templates = t),
-		() => (failed = true)
-	);
+	function load() {
+		failed = false;
+		loadTemplates().then(
+			(t) => (templates = t),
+			() => (failed = true)
+		);
+	}
+	load();
 
 	let q = $state('');
 	const groups = $derived.by(() => {
@@ -45,7 +50,7 @@
 		/>
 	</div>
 	{#if failed}
-		<p class="px-1 text-[15px] font-semibold text-ink-2">No signal. Your sessions need one to load.</p>
+		<Offline what="your sessions" onretry={load} />
 	{:else if !templates}
 		<p class="px-1 text-[15px] font-semibold text-ink-2">Loading…</p>
 	{:else}

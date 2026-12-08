@@ -1,6 +1,9 @@
 package db
 
-import "fmt"
+import (
+	"fmt"
+	"iter"
+)
 
 // RunBody is a run's working list: the sections it started with, as the
 // person changes them while they train.
@@ -12,6 +15,20 @@ type RunSection struct {
 	Name  string    `json:"name"`
 	Notes *string   `json:"notes"`
 	Items []RunItem `json:"items"`
+}
+
+// Steps yields every step that stands in the body, in order. A choice's
+// options are not steps until they are picked.
+func (b RunBody) Steps() iter.Seq[*RunStep] {
+	return func(yield func(*RunStep) bool) {
+		for _, s := range b.Sections {
+			for _, item := range s.Items {
+				if item.Step != nil && !yield(item.Step) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // RunItem holds one step or one choice, never both.

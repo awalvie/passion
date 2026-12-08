@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
+import type { RunSummary } from './run';
 import { clearToken, token } from './session';
 
 // The one shape every failure comes back in. See server/api/errors.go.
@@ -96,6 +97,18 @@ export function forget() {
 // a proxy in front of it answering for a server it cannot reach.
 export function unreachable(e: unknown): boolean {
 	return !(e instanceof RequestFailed) || e.status >= 500;
+}
+
+// listRuns reads the runs for a page that only has to open without a signal:
+// null says there was none. Send finished: false for the open ones alone.
+export async function listRuns(opts: { finished?: false } = {}): Promise<RunSummary[] | null> {
+	try {
+		const q = opts.finished === false ? '?finished=false' : '';
+		return (await request<{ runs: RunSummary[] }>('GET', `/api/v1/runs${q}`)).runs;
+	} catch (e) {
+		if (!unreachable(e)) throw e;
+		return null;
+	}
 }
 
 // describe turns a failed request into one line for a form, with one sentence

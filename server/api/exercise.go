@@ -55,14 +55,36 @@ type exerciseRequest struct {
 	// example: 180
 	DurationSeconds *int `json:"duration_seconds"`
 
-	// True when the numbers count for each side, as in 6 reps per side.
-	PerSide bool `json:"per_side"`
+	// How the two sides are timed: none, sequential (all reps on one side,
+	// then the other) or alternate (a rep each side in turn). Empty is none.
+	//
+	// example: alternate
+	Sides string `json:"sides"`
+
+	// The pause when the hang changes sides, in seconds. Empty uses the
+	// default for the mode.
+	//
+	// example: 10
+	SideSwitchSeconds *int `json:"side_switch_seconds"`
 
 	// The seconds of each rep in a set, when they differ. It sets reps, and
 	// leaves rep_seconds unset.
 	//
 	// example: [3, 6, 9]
 	Ladder []int `json:"ladder"`
+
+	// Marks the exercise as a test whose result is followed: load (the
+	// heaviest valid set, against body weight) or reps (the most in one
+	// set). Empty is not a test.
+	//
+	// example: load
+	Test *string `json:"test"`
+
+	// The share of your newest max hang test, as total load, to hang with.
+	// Timed exercises only, 1 to 150. Empty is no target.
+	//
+	// example: 80
+	TargetPct *int `json:"target_pct"`
 
 	// Clips of the exercise, in order. An entry with neither link is dropped.
 	Media []mediaBody `json:"media"`
@@ -102,15 +124,18 @@ type exerciseResponse struct {
 	Source *string  `json:"source"`
 	Tags   []string `json:"tags"`
 
-	Sets            *int  `json:"sets"`
-	Reps            *int  `json:"reps"`
-	SetRestSeconds  *int  `json:"set_rest_seconds"`
-	RepSeconds      *int  `json:"rep_seconds"`
-	RepRestSeconds  *int  `json:"rep_rest_seconds"`
-	PrepSeconds     *int  `json:"prep_seconds"`
-	DurationSeconds *int  `json:"duration_seconds"`
-	PerSide         bool  `json:"per_side"`
-	Ladder          []int `json:"ladder"`
+	Sets              *int    `json:"sets"`
+	Reps              *int    `json:"reps"`
+	SetRestSeconds    *int    `json:"set_rest_seconds"`
+	RepSeconds        *int    `json:"rep_seconds"`
+	RepRestSeconds    *int    `json:"rep_rest_seconds"`
+	PrepSeconds       *int    `json:"prep_seconds"`
+	DurationSeconds   *int    `json:"duration_seconds"`
+	Sides             string  `json:"sides"`
+	SideSwitchSeconds *int    `json:"side_switch_seconds"`
+	Ladder            []int   `json:"ladder"`
+	Test              *string `json:"test"`
+	TargetPct         *int    `json:"target_pct"`
 
 	Media []mediaBody `json:"media"`
 
@@ -267,21 +292,24 @@ func (req exerciseRequest) fields() db.ExerciseFields {
 		media = append(media, db.Media(m))
 	}
 	return db.ExerciseFields{
-		Name:            req.Name,
-		Kind:            req.Kind,
-		Notes:           req.Notes,
-		Source:          req.Source,
-		Tags:            req.Tags,
-		Sets:            req.Sets,
-		Reps:            req.Reps,
-		SetRestSeconds:  req.SetRestSeconds,
-		RepSeconds:      req.RepSeconds,
-		RepRestSeconds:  req.RepRestSeconds,
-		PrepSeconds:     req.PrepSeconds,
-		DurationSeconds: req.DurationSeconds,
-		PerSide:         req.PerSide,
-		Ladder:          req.Ladder,
-		Media:           media,
+		Name:              req.Name,
+		Kind:              req.Kind,
+		Notes:             req.Notes,
+		Source:            req.Source,
+		Tags:              req.Tags,
+		Sets:              req.Sets,
+		Reps:              req.Reps,
+		SetRestSeconds:    req.SetRestSeconds,
+		RepSeconds:        req.RepSeconds,
+		RepRestSeconds:    req.RepRestSeconds,
+		PrepSeconds:       req.PrepSeconds,
+		DurationSeconds:   req.DurationSeconds,
+		Sides:             req.Sides,
+		SideSwitchSeconds: req.SideSwitchSeconds,
+		Ladder:            req.Ladder,
+		Test:              req.Test,
+		TargetPct:         req.TargetPct,
+		Media:             media,
 	}
 }
 
@@ -295,24 +323,27 @@ func toMediaBodies(media []db.Media) []mediaBody {
 
 func toExerciseResponse(e db.Exercise) exerciseResponse {
 	return exerciseResponse{
-		ID:              e.ID,
-		Shipped:         e.Owner == nil,
-		Private:         e.Owner != nil && e.Slug != nil,
-		Name:            e.Name,
-		Kind:            e.Kind,
-		Notes:           e.Notes,
-		Source:          e.Source,
-		Tags:            e.Tags,
-		Sets:            e.Sets,
-		Reps:            e.Reps,
-		SetRestSeconds:  e.SetRestSeconds,
-		RepSeconds:      e.RepSeconds,
-		RepRestSeconds:  e.RepRestSeconds,
-		PrepSeconds:     e.PrepSeconds,
-		DurationSeconds: e.DurationSeconds,
-		PerSide:         e.PerSide,
-		Ladder:          e.Ladder,
-		Media:           toMediaBodies(e.Media),
-		RetiredAt:       e.RetiredAt,
+		ID:                e.ID,
+		Shipped:           e.Owner == nil,
+		Private:           e.Owner != nil && e.Slug != nil,
+		Name:              e.Name,
+		Kind:              e.Kind,
+		Notes:             e.Notes,
+		Source:            e.Source,
+		Tags:              e.Tags,
+		Sets:              e.Sets,
+		Reps:              e.Reps,
+		SetRestSeconds:    e.SetRestSeconds,
+		RepSeconds:        e.RepSeconds,
+		RepRestSeconds:    e.RepRestSeconds,
+		PrepSeconds:       e.PrepSeconds,
+		DurationSeconds:   e.DurationSeconds,
+		Sides:             e.Sides,
+		SideSwitchSeconds: e.SideSwitchSeconds,
+		Ladder:            e.Ladder,
+		Test:              e.Test,
+		TargetPct:         e.TargetPct,
+		Media:             toMediaBodies(e.Media),
+		RetiredAt:         e.RetiredAt,
 	}
 }

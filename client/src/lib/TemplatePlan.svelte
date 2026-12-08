@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Empty from '$lib/Empty.svelte';
 	import Notes from '$lib/Notes.svelte';
 	import { choiceMeta, stepMeta, type Section } from '$lib/template';
 
@@ -47,6 +48,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="rounded-3xl bg-surface p-[18px] text-[15px] font-semibold text-ink-2 shadow-card">No sections yet.</p>
+		<Empty title="No sections yet" />
 	{/each}
 </section>

@@ -112,5 +112,10 @@ export function localToday(timezone: string, now = new Date()): string {
 
 export async function loadToday(): Promise<string> {
 	const account = await request<Account>('GET', '/api/v1/accounts/me');
+	try {
+		localStorage.setItem('passion-zone', account.timezone);
+	} catch {
+		// Only the offline start needs it.
+	}
 	return localToday(account.timezone);
 }

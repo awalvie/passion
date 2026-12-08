@@ -2,6 +2,7 @@
 	import { request } from './api';
 	import ExerciseHistory from './ExerciseHistory.svelte';
 	import { dayDate } from './dates';
+	import { sideCount } from './exercise';
 	import Icon from './Icon.svelte';
 	import { cleanSet, isFinished, setsOf, type HistorySession, type RunStep, type SetFields } from './run';
 	import { openRun } from './runState.svelte';
@@ -13,7 +14,7 @@
 	// A per-side set logs two rows, left then right. The server has no side
 	// column, so the order carries it. The logged rows are the sets marked
 	// done, always from the first; the rest are drafts on this phone.
-	const sides = $derived(step.per_side ? 2 : 1);
+	const sides = $derived(sideCount(step));
 	const logged = $derived(setsOf(openRun.run!, step.id));
 	const count = $derived(Math.max(step.sets ?? 0, Math.ceil(logged.length / sides), 1));
 	const doneSets = $derived(Math.floor(logged.length / sides));

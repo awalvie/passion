@@ -46,7 +46,7 @@
 <button
 	type="button"
 	aria-label={on ? `Filter, ${on} on` : 'Filter'}
-	class="relative flex size-12 shrink-0 items-center justify-center rounded-full {on ? 'bg-ink text-ground' : 'bg-well text-ink dark:bg-surface'}"
+	class="relative flex size-12 shrink-0 items-center justify-center rounded-full {on ? 'bg-ink text-ground' : 'bg-well-ground text-ink'}"
 	onclick={() => {
 		page = null;
 		open = true;

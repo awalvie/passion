@@ -36,7 +36,7 @@
 			{#if href}<span class="text-ink-3 lg:hidden"><Icon name="chevron-right" size="14px" stroke={2.6} /></span>{/if}
 		</span>
 		<span class="flex items-baseline justify-between gap-1.5">
-			<span class="digits text-[26px] leading-tight">{t.now === null ? '–' : `${t.now}${unit}`}</span>
+			<span class="figure">{t.now === null ? '–' : `${t.now}${unit}`}</span>
 			{#if change}
 				{@const up = t.now! > t.then!}
 				<span class="flex items-center gap-1 text-xs font-semibold whitespace-nowrap text-ink-2" aria-label="{change === 'Same' ? 'Same' : `${up ? 'Up' : 'Down'} ${change}`} on the 4 weeks before">

@@ -66,7 +66,7 @@ func TestCreateExercise(t *testing.T) {
 		"sets": 4,
 		"rep_seconds": 7,
 		"rep_rest_seconds": 0,
-		"per_side": true,
+		"sides": "sequential",
 		"media": [
 			{"url": "https://www.youtube.com/watch?v=abc", "thumb_url": "https://i.ytimg.com/vi/abc/0.jpg"},
 			{"url": " "},
@@ -92,7 +92,7 @@ func TestCreateExercise(t *testing.T) {
 	if got.Reps != nil {
 		t.Fatalf("reps %v, want not set", *got.Reps)
 	}
-	if !got.PerSide {
+	if got.Sides != "sequential" {
 		t.Fatal("per side is false, want true")
 	}
 	if got.RetiredAt != nil {
@@ -108,6 +108,16 @@ func TestCreateExercise(t *testing.T) {
 	}
 }
 
+func TestCreateExerciseWithATarget(t *testing.T) {
+	h := newTestServer(t)
+	ada := signedIn(t, h, "ada@example.com")
+
+	got := createExercise(t, h, ada, `{"name":"Hang","kind":"timed_reps","target_pct":85}`)
+	if got.TargetPct == nil || *got.TargetPct != 85 {
+		t.Fatalf("target %v, want 85", got.TargetPct)
+	}
+}
+
 func TestCreateExerciseWithALadder(t *testing.T) {
 	h := newTestServer(t)
 	ada := signedIn(t, h, "ada@example.com")
@@ -120,6 +130,23 @@ func TestCreateExerciseWithALadder(t *testing.T) {
 	plain := createExercise(t, h, ada, `{"name":"Hang","kind":"timed_reps","ladder":[]}`)
 	if plain.Ladder != nil {
 		t.Fatalf("ladder %v, want an empty one stored as not set", plain.Ladder)
+	}
+}
+
+func TestExerciseKeepsItsTestMetric(t *testing.T) {
+	h := newTestServer(t)
+	ada := signedIn(t, h, "ada@example.com")
+
+	got := createExercise(t, h, ada, `{"name":"Pull-ups","kind":"reps_and_sets","test":"reps"}`)
+	if got.Test == nil || *got.Test != "reps" {
+		t.Fatalf("test %v, want reps", got.Test)
+	}
+	if plain := createExercise(t, h, ada, `{"name":"Rows","kind":"reps_and_sets","test":" "}`); plain.Test != nil {
+		t.Fatalf("test %v, want a blank one stored as not a test", plain.Test)
+	}
+	rec := send(t, h, http.MethodPost, "/api/v1/exercises", ada, `{"name":"Hang","kind":"reps_and_sets","test":"speed"}`)
+	if rec.Code != http.StatusUnprocessableEntity || decodeBody(t, rec).Error.Fields["test"] == "" {
+		t.Fatalf("status %d: %s, want 422 naming test", rec.Code, rec.Body)
 	}
 }
 
@@ -145,6 +172,9 @@ func TestExerciseValidation(t *testing.T) {
 		"ladder and reps":   {`{"name":"Hang","kind":"timed_reps","ladder":[3,6,9],"reps":5}`, "reps"},
 		"zero in ladder":    {`{"name":"Hang","kind":"timed_reps","ladder":[3,0,9]}`, "ladder"},
 		"untimed ladder":    {`{"name":"Hang","kind":"open","ladder":[3,6,9]}`, "ladder"},
+		"target of zero":    {`{"name":"Hang","kind":"timed_reps","target_pct":0}`, "target_pct"},
+		"target too high":   {`{"name":"Hang","kind":"timed_reps","target_pct":151}`, "target_pct"},
+		"untimed target":    {`{"name":"Hang","kind":"open","target_pct":80}`, "target_pct"},
 		"old video field":   {`{"name":"Hang","kind":"open","video_url":"https://example.com"}`, "body"},
 		"unknown field":     {`{"name":"Hang","kind":"open","weight_kg":10}`, "body"},
 		"not json":          {`hunter2`, "body"},

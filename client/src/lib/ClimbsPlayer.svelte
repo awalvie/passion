@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import ClockInput from './ClockInput.svelte';
+	import { withoutLastSend } from './climbSend';
 	import { loadGrades, scaleFor, type Grades } from './grades';
 	import Icon from './Icon.svelte';
 	import { newId } from './id';
@@ -27,6 +28,7 @@
 	import Select from './Select.svelte';
 	import Sheet from './Sheet.svelte';
 	import { formatClock } from './timerStore';
+	import Toast from './Toast.svelte';
 
 	let { step, next, nextHref, last, menu, error, leaving, leave, skip }: PlayerProps = $props();
 
@@ -39,11 +41,11 @@
 			.catch(() => {});
 	});
 
-	// The climb on the card. It reaches the server at its first go, and stays
+	// The climb on the card. It reaches the server at its first try, and stays
 	// the current one until "Add climb", so after a reload the last climb of
 	// an unfinished step is current again.
-	type Current = { id: string; grade: string | null; goes: Go[]; seconds: number | null; focus: string | null; notes: string | null };
-	let cur = $state<Current>({ id: '', grade: null, goes: [], seconds: null, focus: null, notes: null });
+	type Current = { id: string; grade: string | null; goes: Go[]; seconds: number | null; focus: string | null; notes: string | null; stars: number | null; label: string | null };
+	let cur = $state<Current>({ id: '', grade: null, goes: [], seconds: null, focus: null, notes: null, stars: null, label: null });
 	// The bar sets every new climb, and starts from the last one logged in
 	// this step, else in the nearest earlier step. Climbs carry no timestamp, so
 	// session order stands in for when they were logged.
@@ -54,8 +56,8 @@
 	let angle = $state<number | null>(null);
 	// A board is only for a boulder in a gym.
 	const onBoard = $derived(discipline === 'boulder' && setting === 'indoor' && board !== 'none');
-	const fresh = (grade: string | null): Current => ({ id: newId(), grade, goes: [], seconds: null, focus: null, notes: null });
-	const resume = (c: Climb): Current => ({ id: c.id, grade: c.grade, goes: [...c.goes], seconds: c.seconds, focus: c.focus, notes: c.notes });
+	const fresh = (grade: string | null): Current => ({ id: newId(), grade, goes: [], seconds: null, focus: null, notes: null, stars: null, label: null });
+	const resume = (c: Climb): Current => ({ id: c.id, grade: c.grade, goes: [...c.goes], seconds: c.seconds, focus: c.focus, notes: c.notes, stars: c.stars, label: c.label ?? null });
 	// A bar that starts from defaults asks for a look until it is opened or a
 	// climb is logged.
 	let looked = $state(true);
@@ -64,7 +66,7 @@
 		untrack(() => {
 			const end = climbsOf(openRun.run!, id).at(-1);
 			const draft = openRun.draft(id);
-			cur = draft ? { ...draft, goes: [] } : end && !isFinished(step) ? resume(end) : fresh(end?.grade ?? null);
+			cur = draft ? { stars: null, label: null, ...draft, goes: [] } : end && !isFinished(step) ? resume(end) : fresh(end?.grade ?? null);
 			const order = stepsOf(openRun.run!).map((s) => s.id);
 			const before = order.slice(0, order.indexOf(id));
 			const bar = end ?? before.map((s) => climbsOf(openRun.run!, s).at(-1)).findLast(Boolean);
@@ -108,14 +110,15 @@
 			grade_system: systemFor(discipline, c.grade),
 			goes: [...c.goes],
 			seconds: c.seconds,
-			stars: had?.stars ?? null,
+			stars: c.stars,
+			label: c.label,
 			focus: c.focus,
 			notes: c.notes
 		});
 		if (openRun.draft(step.id)) openRun.setDraft(step.id, null);
 	}
 
-	// A climb with no go has no place on the server yet, so what is set on it
+	// A climb with no try has no place on the server yet, so what is set on it
 	// waits on the phone and survives the app being closed.
 	function keep() {
 		if (cur.goes.length) return save(cur);
@@ -135,10 +138,19 @@
 	const editingClimb = $derived(editing === null || editing === cur.id ? null : logged.find((c) => c.id === editing));
 	const editingNumber = $derived(editing === cur.id ? ended.length + 1 : ended.findIndex((c) => c.id === editing) + 1);
 
-	function setNote(key: 'focus' | 'notes', text: string) {
+	function setNote(key: 'focus' | 'notes' | 'label', text: string) {
 		const value = text.trim() || null;
 		if (editingClimb) return rewrite(editingClimb, { [key]: value });
 		cur[key] = value;
+		keep();
+	}
+
+	// A second tap on the picked star count clears it.
+	function setStars(n: number) {
+		const c = editingClimb ?? cur;
+		const stars = c.stars === n ? null : n;
+		if (editingClimb) return rewrite(editingClimb, { stars });
+		cur.stars = stars;
 		keep();
 	}
 
@@ -189,10 +201,11 @@
 		});
 	}
 
-	// A row leaving the list, or a Goes row that wraps, would move Send out
+	// A row leaving the list, or a Tries row that wraps, would move Send out
 	// from under the thumb. The list turns off the browser's own scroll
 	// anchoring, which Safari lacks, so this is the only correction.
 	function keepSend(change: () => void) {
+		undoNote = '';
 		const was = sendButton.getBoundingClientRect().bottom;
 		change();
 		void tick().then(() => (scroller.scrollTop += sendButton.getBoundingClientRect().bottom - was));
@@ -249,10 +262,37 @@
 	// The climb just logged is marked for a moment, until the new one has a go.
 	let added = $state<string | null>(null);
 	let addedTimer: ReturnType<typeof setTimeout> | undefined;
+	// "Send and next" holds what the card was before its send, so Undo can
+	// put it back. Any other change to the list lets the chance go.
+	let undoNote = $state('');
+	let undoTo: Current | null = null;
 	$effect.pre(() => {
 		void step.id;
 		added = null;
+		undoNote = '';
 	});
+	async function sendNext() {
+		const was = $state.snapshot(cur);
+		go('send');
+		undoTo = was;
+		undoNote = was.grade ? `${was.grade} sent` : 'Sent';
+		await addClimb();
+	}
+	function undoSend() {
+		const to = undoTo;
+		const sent = to && logged.find((c) => c.id === to.id);
+		undoNote = '';
+		if (!to || !sent) return;
+		const goes = withoutLastSend(sent.goes);
+		cur = { ...to, goes };
+		added = null;
+		if (goes.length) save(cur);
+		else {
+			openRun.removeClimb(step, to.id);
+			cur.id = newId();
+			keep();
+		}
+	}
 	async function addClimb() {
 		added = cur.id;
 		clearTimeout(addedTimer);
@@ -341,11 +381,11 @@
 			><Icon name={kind === 'send' ? 'check' : 'plus'} size="14px" stroke={3} /></span
 		>
 		<span class="min-w-0 flex-1 truncate text-[15px] font-bold">{label}</span>
-		<button type="button" class="flex size-11 items-center justify-center rounded-full bg-well" aria-label="One {label.toLowerCase().slice(0, -1)} less" onclick={() => setCount(kind, n - 1)}
+		<button type="button" class="flex size-11 items-center justify-center rounded-full bg-well" aria-label="One {(kind === 'send' ? 'send' : 'try')} less" onclick={() => setCount(kind, n - 1)}
 			><Icon name="minus" size="18px" stroke={2.6} /></button
 		>
 		<span class="w-8 text-center font-[family-name:var(--font-digits)] text-2xl font-bold">{n}</span>
-		<button type="button" class="flex size-11 items-center justify-center rounded-full bg-well" aria-label="One {label.toLowerCase().slice(0, -1)} more" onclick={() => setCount(kind, n + 1)}
+		<button type="button" class="flex size-11 items-center justify-center rounded-full bg-well" aria-label="One {(kind === 'send' ? 'send' : 'try')} more" onclick={() => setCount(kind, n + 1)}
 			><Icon name="plus" size="18px" stroke={2.6} /></button
 		>
 	</div>
@@ -383,7 +423,8 @@
 									: 'bg-white/8 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--fg)_30%,transparent)]'}">{c.grade ?? '–'}</span
 							>
 							<span class="min-w-0 flex-1">
-								<b class="block text-base">{word(c)}{c.seconds ? ` · ${formatClock(c.seconds)}` : ''}</b>
+								<b class="block text-base">{word(c)}{c.seconds ? ` · ${formatClock(c.seconds)}` : ''}{c.stars ? ` · ${c.stars} ${c.stars === 1 ? 'star' : 'stars'}` : ''}</b>
+								{#if c.label}<span class="block truncate text-sm font-semibold text-(--fg2)">{c.label}</span>{/if}
 								{#if c.notes || c.focus}<span class="block truncate text-sm font-semibold text-(--fg2)">{c.notes ?? `Focus: ${c.focus}`}</span>{/if}
 							</span>
 							<span class="flex gap-1" aria-hidden="true">
@@ -403,7 +444,7 @@
 				</p>
 				<div class="mt-2">{@render strip(cur.grade, gradeList, pick, true)}</div>
 				<button type="button" class="mt-1.5 flex min-h-11 w-full flex-wrap items-center gap-2 py-1 text-left" aria-label="{cur.goes.length} {cur.goes.length === 1 ? 'go' : 'goes'}, edit" onclick={() => (editing = cur.id)}>
-					<span class="mr-1 text-[15px] font-bold text-(--fg2)">Goes</span>
+					<span class="mr-1 text-[15px] font-bold text-(--fg2)">Tries</span>
 					{#each cur.goes as g, i (i)}{@render goDot(g, i + 1)}{/each}
 					<span
 						class="flex size-[30px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-(--fg2)/60 font-[family-name:var(--font-digits)] text-[15px] font-bold text-(--fg2)"
@@ -413,11 +454,26 @@
 				</button>
 				<div class="mt-3 grid grid-cols-2 gap-2.5">
 					<button type="button" class="flex h-14 items-center justify-center gap-2 rounded-full bg-(--glass) text-[17px] font-bold" onclick={() => go('attempt')}>
-						<span class="flex size-8 items-center justify-center rounded-full bg-white/10"><Icon name="plus" size="16px" stroke={2.8} /></span>Attempt
+						<span class="flex size-8 items-center justify-center rounded-full bg-white/10"><Icon name="plus" size="16px" stroke={2.8} /></span>Try
 					</button>
 					<button bind:this={sendButton} type="button" class="flex h-14 items-center justify-center gap-2 rounded-full bg-rest-on-hero text-[17px] font-bold text-on-tint" onclick={() => go('send')}>
 						<span class="flex size-8 items-center justify-center rounded-full bg-black/10"><Icon name="check" size="16px" stroke={3} /></span>Send
 					</button>
+					<button type="button" class="col-span-2 flex h-14 items-center justify-center gap-2 rounded-full bg-surface text-[17px] font-bold text-ink" onclick={sendNext}>
+						<span class="flex size-8 items-center justify-center rounded-full bg-well"><Icon name="check" size="16px" stroke={3} /></span>Send and next<Icon name="chevron-right" size="18px" stroke={2.6} />
+					</button>
+					{#if cur.goes.length}
+						<button
+							type="button"
+							class="col-span-2 flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-bold shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--fg)_16%,transparent)]"
+							onclick={() => {
+								undoNote = '';
+								void addClimb();
+							}}
+						>
+							<Icon name="plus" size="16px" stroke={2.6} />Add climb
+						</button>
+					{/if}
 				</div>
 				<div class="mt-2.5 flex flex-col gap-2">
 					{#each [['focus', 'target', 'Focus'], ['notes', 'notepad', 'Note']] as const as [key, icon, label] (key)}
@@ -435,11 +491,6 @@
 					{/each}
 				</div>
 			</div>
-			{#if cur.goes.length}
-				<button type="button" class="flex h-[52px] w-full items-center justify-center gap-2 text-[15px] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" onclick={addClimb}>
-					<span class="flex size-7 items-center justify-center rounded-full bg-(--glass)"><Icon name="plus" size="16px" stroke={2.6} /></span>Add climb
-				</button>
-			{/if}
 		</div>
 	</div>
 
@@ -452,8 +503,22 @@
 					{@render strip(editingClimb.grade, gradesFor(editingClimb.discipline), (g) => setGrade(editingClimb!, g))}
 				</div>
 			{/if}
-			{@render count('attempt', 'Attempts', c.goes.filter((g) => g === 'attempt').length)}
+			{@render count('attempt', 'Tries', c.goes.filter((g) => g === 'attempt').length)}
 			{@render count('send', 'Sends', c.goes.filter((g) => g === 'send').length)}
+			<div class="flex flex-col gap-1.5">
+				<span class="text-xs font-semibold text-ink-2">Stars</span>
+				<Segmented label="Stars" items={[1, 2, 3].map((n) => ({ label: `${n}`, on: c.stars === n, onclick: () => setStars(n) }))} />
+			</div>
+			<label class="flex flex-col gap-1.5 text-xs font-semibold text-ink-2"
+				>Label
+				<input
+					class="input"
+					maxlength="40"
+					placeholder="Green, door wall"
+					value={c.label ?? ''}
+					onchange={(e) => setNote('label', e.currentTarget.value)}
+				/>
+			</label>
 			<label class="flex flex-col gap-1.5 text-xs font-semibold text-ink-2"
 				>Focus
 				<textarea
@@ -536,6 +601,8 @@
 			{/if}
 		</div>
 	</Sheet>
+
+	<Toast top bind:message={undoNote} action="Undo" onaction={undoSend} />
 
 	{#snippet buttons()}
 		<button type="button" class="run-btn bg-tint text-on-tint" onclick={done}>

@@ -266,6 +266,45 @@ func TestFinishRun(t *testing.T) {
 	}
 }
 
+func TestListRunsOpenOnly(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	done := startRun(t, ctx, pool, ada, db.RunStart{Name: "Done", StartedAt: time.Now()})
+	startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+	if _, err := db.FinishRun(ctx, pool, ada, done.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := db.ListRuns(ctx, pool, ada, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Name != "Open" {
+		t.Fatalf("listed %+v, want only the open run", list)
+	}
+}
+
+func TestRunBodySteps(t *testing.T) {
+	body := db.RunBody{Sections: []db.RunSection{
+		{Items: []db.RunItem{{Step: &db.RunStep{ID: s1}}, {Choice: &db.RunChoice{ID: c1}}}},
+		{Items: []db.RunItem{{Step: &db.RunStep{ID: s2}}}},
+	}}
+	var ids []string
+	for st := range body.Steps() {
+		ids = append(ids, st.ID)
+	}
+	if !slices.Equal(ids, []string{s1, s2}) {
+		t.Fatalf("walked %v, want the steps and not the choice", ids)
+	}
+	for st := range body.Steps() {
+		st.RunNotes = ptr("x")
+	}
+	if body.Sections[0].Items[0].Step.RunNotes == nil {
+		t.Fatal("a step the walker yields should be the body's own")
+	}
+}
+
 func TestListRuns(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.Pool(t)
@@ -277,7 +316,7 @@ func TestListRuns(t *testing.T) {
 	startRun(t, ctx, pool, ada, db.RunStart{Name: "Thursday", StartedAt: time.Now(), LocalDate: day(5)})
 	startRun(t, ctx, pool, bob, db.RunStart{Name: "Bob's", StartedAt: time.Now(), LocalDate: day(4)})
 
-	list, err := db.ListRuns(ctx, pool, ada)
+	list, err := db.ListRuns(ctx, pool, ada, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +335,7 @@ func TestListRuns(t *testing.T) {
 		Name:      list[1].Name,
 		StartedAt: list[1].StartedAt,
 		LocalDate: list[1].LocalDate,
-		Journal:   db.Journal{RPE: ptr(7)},
+		Journal:   db.Journal{RPE: ptr(7), Energy: ptr(4)},
 	}.Clean()
 	if len(problems) != 0 {
 		t.Fatalf("problems %v", problems)
@@ -304,12 +343,15 @@ func TestListRuns(t *testing.T) {
 	if _, err := db.UpdateRun(ctx, pool, ada, list[1].ID, f); err != nil {
 		t.Fatal(err)
 	}
-	list, err = db.ListRuns(ctx, pool, ada)
+	list, err = db.ListRuns(ctx, pool, ada, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if list[0].HasJournal || !list[1].HasJournal {
 		t.Fatalf("listed %+v, want only Tuesday with a journal", list)
+	}
+	if list[0].RPE != nil || list[0].Energy != nil || list[1].RPE == nil || *list[1].RPE != 7 || list[1].Energy == nil || *list[1].Energy != 4 {
+		t.Fatalf("listed %+v, want Tuesday's rpe 7 and energy 4 only", list)
 	}
 }
 
@@ -370,7 +412,7 @@ func TestListRunsHasJournalForEveryJournalField(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			list, err := db.ListRuns(ctx, pool, ada)
+			list, err := db.ListRuns(ctx, pool, ada, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -396,11 +438,163 @@ func TestListRunsKeepsTheZoneEachRunWasDayedIn(t *testing.T) {
 	// 20:00 UTC on the 1st is already the 2nd in Auckland.
 	startRun(t, ctx, pool, account.ID, db.RunStart{Name: "Open", StartedAt: time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)})
 
-	list, err := db.ListRuns(ctx, pool, account.ID)
+	list, err := db.ListRuns(ctx, pool, account.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 1 || list[0].Timezone != "Pacific/Auckland" || list[0].LocalDate.Format(time.DateOnly) != "2026-01-02" || list[0].FinishedAt != nil {
 		t.Fatalf("listed %+v, want an unfinished run of 2026-01-02 in Pacific/Auckland", list)
+	}
+}
+
+func TestStaleBodyDoesNotDeleteWhatAnotherDeviceLogged(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+
+	fields := func(revision int, steps ...db.RunStep) db.RunFields {
+		items := []db.RunItem{}
+		for _, st := range steps {
+			items = append(items, db.RunItem{Step: &st})
+		}
+		f, problems := db.RunFields{
+			Name:      "Open",
+			Body:      db.RunBody{Sections: []db.RunSection{{Name: "Main", Items: items}}},
+			StartedAt: run.StartedAt,
+			LocalDate: run.LocalDate,
+			Revision:  &revision,
+		}.Clean()
+		if len(problems) != 0 {
+			t.Fatalf("problems %v", problems)
+		}
+		return f
+	}
+
+	first, err := db.UpdateRun(ctx, pool, ada, run.ID, fields(run.Revision, runStep(s1, e1, "Hang")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both devices hold `first`. One adds a step and logs a set on it.
+	second, err := db.UpdateRun(ctx, pool, ada, run.ID, fields(first.Revision, runStep(s1, e1, "Hang"), runStep(s2, e2, "Pull")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ReplaceSets(ctx, pool, ada, run.ID, s2, []db.SetFields{{Reps: ptr(5)}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The other device still has `first`, and its body lacks the new step.
+	if _, err := db.UpdateRun(ctx, pool, ada, run.ID, fields(first.Revision, runStep(s1, e1, "Hang"))); !errors.Is(err, db.ErrStaleRun) {
+		t.Fatalf("got %v, want the stale body refused", err)
+	}
+	got, err := db.GetRun(ctx, pool, ada, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Sets) != 1 || got.Revision != second.Revision {
+		t.Fatalf("sets %+v revision %d, want the set kept and the revision %d", got.Sets, got.Revision, second.Revision)
+	}
+	if _, err := db.UpdateRun(ctx, pool, ada, "0199c3a0-0000-7000-8000-0000000000ff", fields(0)); !errors.Is(err, db.ErrNoRun) {
+		t.Fatalf("got %v, want a missing run to stay not found", err)
+	}
+}
+
+// QA: the revision check under load. Two bodies made from the same revision
+// race; exactly one may win, whatever the order.
+func TestUpdateRunTwoBodiesFromOneRevisionOnlyOneWins(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+
+	body := func(name string) db.RunFields {
+		rev := run.Revision
+		f, problems := db.RunFields{
+			Name: name, Body: db.RunBody{Sections: []db.RunSection{{Name: "Main", Items: []db.RunItem{}}}},
+			StartedAt: run.StartedAt, LocalDate: run.LocalDate, Revision: &rev,
+		}.Clean()
+		if len(problems) != 0 {
+			t.Fatalf("problems %v", problems)
+		}
+		return f
+	}
+	errs := make(chan error, 2)
+	for _, name := range []string{"one", "two"} {
+		go func() {
+			_, err := db.UpdateRun(ctx, pool, ada, run.ID, body(name))
+			errs <- err
+		}()
+	}
+	var won, stale int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			won++
+		case errors.Is(err, db.ErrStaleRun):
+			stale++
+		default:
+			t.Fatalf("unexpected %v", err)
+		}
+	}
+	if won != 1 || stale != 1 {
+		t.Fatalf("won %d stale %d, want exactly one winner", won, stale)
+	}
+}
+
+// QA: Finish bumps the revision, so a body made before the finish is stale
+// and cannot rewrite the finished run's steps.
+func TestStaleBodyAfterFinishIsRefused(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+	finished, err := db.FinishRun(ctx, pool, ada, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if finished.Revision != run.Revision+1 {
+		t.Fatalf("revision %d after finish, want %d", finished.Revision, run.Revision+1)
+	}
+	rev := run.Revision
+	f, _ := db.RunFields{
+		Name: "Open", Body: db.RunBody{Sections: []db.RunSection{{Name: "Main", Items: []db.RunItem{}}}},
+		StartedAt: run.StartedAt, LocalDate: run.LocalDate, Revision: &rev,
+	}.Clean()
+	if _, err := db.UpdateRun(ctx, pool, ada, run.ID, f); !errors.Is(err, db.ErrStaleRun) {
+		t.Fatalf("got %v, want the pre-finish body refused", err)
+	}
+}
+
+// QA: a body that names no revision is the old cached client. It is accepted,
+// and still bumps the revision so a newer client's copy goes stale.
+func TestUpdateRunWithoutRevisionIsAcceptedAndBumps(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+	f, _ := db.RunFields{
+		Name: "Open", Body: db.RunBody{Sections: []db.RunSection{{Name: "Main", Items: []db.RunItem{}}}},
+		StartedAt: run.StartedAt, LocalDate: run.LocalDate,
+	}.Clean()
+	got, err := db.UpdateRun(ctx, pool, ada, run.ID, f)
+	if err != nil || got.Revision != run.Revision+1 {
+		t.Fatalf("revision %d err %v, want %d", got.Revision, err, run.Revision+1)
+	}
+}
+
+// QA: a revision outside int4 must be a stale write, not a server error.
+func TestUpdateRunHugeRevisionIsStaleNotAnError(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := startRun(t, ctx, pool, ada, db.RunStart{Name: "Open", StartedAt: time.Now()})
+	rev := 3_000_000_000
+	f, _ := db.RunFields{
+		Name: "Open", Body: db.RunBody{Sections: []db.RunSection{{Name: "Main", Items: []db.RunItem{}}}},
+		StartedAt: run.StartedAt, LocalDate: run.LocalDate, Revision: &rev,
+	}.Clean()
+	if _, err := db.UpdateRun(ctx, pool, ada, run.ID, f); !errors.Is(err, db.ErrStaleRun) {
+		t.Fatalf("got %v, want ErrStaleRun for an out-of-range revision", err)
 	}
 }

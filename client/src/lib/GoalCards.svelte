@@ -39,10 +39,10 @@
 	}
 </script>
 
-<a href="/plan?view=goals" class="mx-4 mt-6 flex h-11 items-center gap-1 px-1 text-xl font-bold lg:mt-3.5 lg:text-[15px]"
+<a href="/plan?view=goals" class="mt-6 flex h-11 items-center gap-1 px-1 text-xl font-bold lg:mt-3.5 lg:text-[15px]"
 	>Goals this week<span class="text-ink-3"><Icon name="chevron-right" size="1.125rem" stroke={2.4} /></span></a
 >
-<section class="mx-4 mt-2 rounded-3xl bg-surface px-[18px] py-1 shadow-card">
+<section class="mt-2 rounded-3xl bg-surface px-[18px] py-1 shadow-card">
 	<FormError message={error} />
 	<ul>
 		{#each rows as g (g.id)}

@@ -159,16 +159,16 @@ function serve(exercise: () => Response) {
 afterEach(() => vi.unstubAllGlobals());
 
 test('loadExerciseHistory takes the name and sides from the library', async () => {
-	serve(() => Response.json({ name: 'Weighted pull-up', per_side: true }));
+	serve(() => Response.json({ name: 'Weighted pull-up', sides: 'sequential' }));
 	const h = await loadExerciseHistory('e1', 'Pull-up');
 	expect(h.name).toBe('Weighted pull-up');
-	expect(h.perSide).toBe(true);
+	expect(h.sides).toBe(2);
 });
 
 test('loadExerciseHistory names an exercise with no library page as asked, else Exercise', async () => {
 	serve(() => Response.json({ code: 'not_found', message: 'Not found' }, { status: 404 }));
-	expect(await loadExerciseHistory('e2', 'Pull-up')).toMatchObject({ name: 'Pull-up', perSide: false });
-	expect(await loadExerciseHistory('e2', null)).toMatchObject({ name: 'Exercise', perSide: false });
+	expect(await loadExerciseHistory('e2', 'Pull-up')).toMatchObject({ name: 'Pull-up', sides: 1 });
+	expect(await loadExerciseHistory('e2', null)).toMatchObject({ name: 'Exercise', sides: 1 });
 });
 
 test('loadExerciseHistory fails when the library fails for another reason', async () => {

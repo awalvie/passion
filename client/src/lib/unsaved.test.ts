@@ -10,75 +10,87 @@ vi.mock('$app/navigation', () => ({
 	},
 	afterNavigate: (fn: () => void) => {
 		after = fn;
-	}
+	},
+	goto: (url: URL) => go(url)
 }));
+
+const go = vi.hoisted(() => vi.fn());
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('./confirm.svelte', () => ({ confirmSheet: ask }));
 
 import { guardUnsaved } from './unsaved';
 
-const leave = (type: string) => ({ type, cancel: vi.fn() });
-const confirmWith = (answer: boolean) => {
-	const confirm = vi.fn(() => answer);
-	vi.stubGlobal('confirm', confirm);
-	return confirm;
-};
+const leave = (type: string, delta?: number) => ({ type, delta, cancel: vi.fn(), to: { url: new URL('http://x/next') } });
+const confirmWith = (answer: boolean) => ask.mockResolvedValue(answer);
+const settle = () => new Promise((r) => setTimeout(r));
 
 beforeEach(() => {
-	vi.unstubAllGlobals();
+	vi.clearAllMocks();
 	before = () => {};
 	after = () => {};
 });
 
 test('guardUnsaved lets a page with nothing changed go without asking', () => {
-	const confirm = confirmWith(false);
+	confirmWith(false);
 	guardUnsaved(() => false);
 	for (const type of ['link', 'goto', 'popstate', 'leave']) {
 		const n = leave(type);
 		before(n);
 		expect(n.cancel, type).not.toHaveBeenCalled();
 	}
-	expect(confirm).not.toHaveBeenCalled();
+	expect(ask).not.toHaveBeenCalled();
 });
 
-test('guardUnsaved asks before an in-app move, and stays when the answer is no', () => {
-	const confirm = confirmWith(false);
+test('guardUnsaved holds an in-app move to ask, and stays when the answer is no', async () => {
+	confirmWith(false);
 	guardUnsaved(() => true);
 	for (const type of ['link', 'goto', 'popstate']) {
 		const n = leave(type);
 		before(n);
 		expect(n.cancel, type).toHaveBeenCalledOnce();
 	}
-	expect(confirm).toHaveBeenCalledTimes(3);
+	await settle();
+	expect(ask).toHaveBeenCalledTimes(3);
+	expect(go).not.toHaveBeenCalled();
 });
 
-test('guardUnsaved lets an in-app move go on once the answer is yes', () => {
+test('guardUnsaved goes on to the same place once the answer is yes, without asking again', async () => {
 	confirmWith(true);
 	guardUnsaved(() => true);
 	const n = leave('link');
 	before(n);
-	expect(n.cancel).not.toHaveBeenCalled();
-});
-
-test('guardUnsaved asks once for a move that a redirect sends on, and again after it lands', () => {
-	const confirm = confirmWith(true);
-	guardUnsaved(() => true);
+	await settle();
+	expect(go).toHaveBeenCalledWith(n.to.url);
 	before(leave('link'));
-	before(leave('link'));
-	expect(confirm).toHaveBeenCalledOnce();
+	expect(ask).toHaveBeenCalledOnce();
 
 	after();
 	before(leave('link'));
-	expect(confirm).toHaveBeenCalledTimes(2);
+	expect(ask).toHaveBeenCalledTimes(2);
+});
+
+test('guardUnsaved sends a popstate on as a history step, not a new entry', async () => {
+	confirmWith(true);
+	const go_ = vi.fn();
+	vi.stubGlobal('history', { go: go_ });
+	guardUnsaved(() => true);
+	before(leave('popstate', -1));
+	await settle();
+	expect(go_).toHaveBeenCalledWith(-1);
+	expect(go).not.toHaveBeenCalled();
+	before(leave('popstate', -1));
+	expect(ask).toHaveBeenCalledOnce();
 });
 
 // A reload or a closed tab cannot show our own prompt, so cancel hands it to
 // the browser's.
 test('guardUnsaved leaves a reload or a closed tab to the browser prompt', () => {
-	const confirm = confirmWith(true);
+	confirmWith(true);
 	guardUnsaved(() => true);
 	const n = leave('leave');
 	before(n);
 	expect(n.cancel).toHaveBeenCalledOnce();
-	expect(confirm).not.toHaveBeenCalled();
+	expect(ask).not.toHaveBeenCalled();
 });
 
 test('guardUnsaved reads the page as it is when the move starts, not when it was set up', () => {

@@ -121,3 +121,45 @@ func knownTimezone(ctx context.Context, pool *pgxpool.Pool, name string) (bool, 
 	}
 	return known, nil
 }
+
+// SetTimezone changes the zone new runs and goals read their today in. Runs
+// already logged keep their own zone and local_date, and planned sessions are
+// plain dates, so neither moves.
+func SetTimezone(ctx context.Context, pool *pgxpool.Pool, id, timezone string) (Account, error) {
+	known, err := knownTimezone(ctx, pool, timezone)
+	if err != nil {
+		return Account{}, err
+	}
+	if !known {
+		return Account{}, ErrUnknownZone
+	}
+	rows, err := pool.Query(ctx, `UPDATE account SET timezone = $2 WHERE id = $1 RETURNING *`, id, timezone)
+	if err != nil {
+		return Account{}, fmt.Errorf("update time zone: %w", err)
+	}
+	return oneRow[Account](rows, ErrNoAccount, "account")
+}
+
+// SetPassword replaces the hash and signs the account out everywhere, since a
+// reset is for someone who may have lost a device.
+func SetPassword(ctx context.Context, pool *pgxpool.Pool, email, passwordHash string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var id string
+	err = tx.QueryRow(ctx, `UPDATE account SET password_hash = $2 WHERE lower(email) = $1 RETURNING id`,
+		NormaliseEmail(email), passwordHash).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoAccount
+	}
+	if err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_token WHERE account_id = $1`, id); err != nil {
+		return fmt.Errorf("sign out devices: %w", err)
+	}
+	return tx.Commit(ctx)
+}

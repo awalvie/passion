@@ -229,9 +229,9 @@
 									{#each climbs as c (c.id)}
 										<!-- An ungraded climb is never a send, so it says only its tries, and one try nothing. -->
 										{@const result = [c.grade_system && climbWord(c), c.goes.length > 1 && `${c.goes.length} tries`].filter(Boolean).join(' · ')}
-										{#if c.grade || result || c.seconds || c.focus || c.notes}
+										{#if c.grade || result || c.seconds || c.label || c.stars || c.focus || c.notes}
 											<li class="pt-3 list-row [&:not(:first-child)]:mt-3">
-												{#if c.grade || result || c.seconds}
+												{#if c.grade || result || c.seconds || c.label || c.stars}
 													<div class="flex items-baseline gap-3">
 														{#if c.grade}
 															<span class="min-w-12 {c.grade_system ? 'digits text-xl' : 'text-[15px] font-bold'}">{c.grade}</span>
@@ -241,8 +241,9 @@
 																<span class="mr-1.5 inline-flex size-[18px] items-center justify-center rounded-full bg-rest-on-hero align-[-2px] text-on-tint">
 																	<Icon name="check" size="12px" stroke={3} />
 																</span>
-															{/if}{result}
+															{/if}{result}{#if c.stars}{result ? ' · ' : ''}{c.stars} {c.stars === 1 ? 'star' : 'stars'}{/if}
 														</span>
+														{#if c.label}<span class="min-w-0 truncate text-[15px] font-semibold text-ink-2">{c.label}</span>{/if}
 														{#if c.seconds}{@render amount(formatDuration(c.seconds))}{/if}
 													</div>
 												{/if}

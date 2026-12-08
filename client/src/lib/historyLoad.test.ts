@@ -32,6 +32,8 @@ const summary = (id: string, local_date: string, over: Partial<RunSummary> = {})
 	finished_at: `${local_date}T10:00:00+01:00`,
 	elapsed_seconds: 3600,
 	place: null,
+	rpe: null,
+	energy: null,
 	...over
 });
 

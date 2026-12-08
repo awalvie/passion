@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Checkbox from './Checkbox.svelte';
+	import TargetField from './TargetField.svelte';
+	import SidesField from './SidesField.svelte';
 	import DurationInput from '$lib/DurationInput.svelte';
 	import { allCounts, countLabels, kindOf, setByLadder, type Count } from '$lib/exercise';
 	import { whole, type Step } from '$lib/template';
@@ -30,10 +31,10 @@
 		<DurationInput bind:seconds={step.duration_seconds} id="{id}-duration" small />
 	{/if}
 	{#if shown.length}
-		<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] font-semibold">
-			<Checkbox bind:checked={step.per_side} />
-			Per side
-		</label>
+		<SidesField bind:sides={step.sides} bind:switchSeconds={step.side_switch_seconds} timed={step.kind === 'timed_reps'} id={id} />
+	{/if}
+	{#if step.kind === 'timed_reps'}
+		<TargetField bind:value={step.target_pct} id={id} />
 	{/if}
 	<div>
 		<label class="block text-xs font-semibold text-ink-2" for="{id}-notes">Notes</label>

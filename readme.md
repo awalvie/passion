@@ -46,6 +46,22 @@
     <td align="center"><img src="docs/screenshots/phone-climbs.png" alt="Logging a climb" width="360"><br>Climbs</td>
   </tr>
 </table>
+
+A hang can run one arm at a time: all the reps on one side then the other, or one rep each in turn.
+Log the weight for each side. Logging a climb takes fewer taps. It may carry stars (1 to 3) and a short label. If a save fails, the session says so
+and offers Retry or Discard. Two phones that edit one session no longer overwrite each other.
+Start works with no signal for a blank session and for any session the phone has already seen.
+The app opens with no signal too, and sends the session when the signal returns.
+</details>
+
+<details>
+<summary>Test your strength: max hang, weighted pull-up, pull-ups, one-arm hang, repeaters</summary>
+<br>
+The Finger test and Pull test sessions are ordinary sessions. An exercise the catalog marks as a test
+is followed on its own line: the heaviest full set as a share of your body weight (with the total kg
+beside it), or the most reps in one set. Type your weight in the session that holds a test. The Endurance test (7:3 repeaters to failure) counts the hangs you held, and the timer shows 80% of your last max hang as the total load, with the added load to reach it.
+They show in a Tests card on Progress, under Strength.
+Any timed exercise can set a target, a share of your newest max hang test with the same arms (one-arm hangs use the one-arm test, each side from its own). The timer shows the total load and the added load, and starts with the added load set. You can still change it. Set the share on the exercise, or on a step in a session.
 </details>
 
 <details>
@@ -61,6 +77,12 @@
     <td align="center"><img src="docs/screenshots/phone-exercise.png" alt="The history of weighted pull-ups" width="360"><br>One exercise</td>
   </tr>
 </table>
+
+Today shows Sessions a week and Climbs a session over the last 4 weeks. Progress shows the longest
+rest under Time, climbs and tries per session and per climb, and sends by try under Climbs. Grades
+lists each grade as sent of tried, with its rate and where sends fall under half. Under Time, how
+hard sessions felt and your energy before them show by week from your session journals, with a
+note when three sessions in a row felt 9 or more out of 10.
 </details>
 
 <details>
@@ -83,6 +105,19 @@
     <td align="center"><img src="docs/screenshots/phone-template.png" alt="The sections of a session" width="360"><br>A session's sections</td>
   </tr>
 </table>
+</details>
+
+<details>
+<summary>Change your time zone, and take your data with you</summary>
+<br>
+
+Moving to another time zone changes what "today" means for new sessions. Sessions you already
+logged keep their date, and planned sessions stay on their calendar days.
+
+`GET /api/v1/accounts/me/export` sends one JSON file with everything the account owns:
+exercises, sessions, cycles, planned sessions, runs with their sets and climbs, journal, goals,
+time off and centres. It has a `version` field. It never holds another account's data. Change
+the zone with `PUT /api/v1/accounts/me/timezone`.
 </details>
 
 ## Run it

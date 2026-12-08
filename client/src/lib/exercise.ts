@@ -20,12 +20,34 @@ export type Exercise = {
 	rep_rest_seconds: number | null;
 	prep_seconds: number | null;
 	duration_seconds: number | null;
-	per_side: boolean;
+	sides: Sides;
+	// The pause in seconds when the hang changes sides, or null for the mode's default.
+	side_switch_seconds: number | null;
 	// Each rep's seconds when they differ, as 3, 6 then 9. reps matches its length.
 	ladder: number[] | null;
+	// What a test follows: the heaviest valid set (load) or the most reps in one set (reps). Null is not a test.
+	test: TestMetric | null;
+	// A timed exercise's share of the newest max hang test, as total load, to hang with. Null is no target.
+	target_pct: number | null;
 	media: Media[];
 	retired_at: string | null;
 };
+
+export type TestMetric = 'load' | 'reps';
+
+// How the two sides are timed: all the reps of one, then the other
+// (sequential), or a rep on each in turn (alternate).
+export type Sides = 'none' | 'sequential' | 'alternate';
+
+export const sidesLabels: Record<Sides, string> = {
+	none: 'Both arms',
+	sequential: 'L then R',
+	alternate: 'Alternate'
+};
+
+export function sideCount(e: { sides: Sides }): 1 | 2 {
+	return e.sides === 'none' ? 1 : 2;
+}
 
 export type Media = { url: string | null; thumb_url: string | null };
 
@@ -39,7 +61,13 @@ export function originOf(r: { shipped: boolean; private: boolean }): Origin {
 // matches says whether a library exercise or session passes the Library's
 // search and filters, as its lists keep them in the address.
 export function matches(
-	r: { name: string; shipped: boolean; private: boolean; source: string | null; tags: string[] },
+	r: {
+		name: string;
+		shipped: boolean;
+		private: boolean;
+		source: string | null;
+		tags: string[];
+	},
 	f: { q?: string; origin?: string; source?: string; tag?: string }
 ) {
 	return (
@@ -53,13 +81,7 @@ export function matches(
 export type Kind = 'reps_and_sets' | 'timed_reps' | 'climbing' | 'open';
 
 export type Count =
-	| 'sets'
-	| 'reps'
-	| 'rep_seconds'
-	| 'rep_rest_seconds'
-	| 'set_rest_seconds'
-	| 'prep_seconds'
-	| 'duration_seconds';
+	'sets' | 'reps' | 'rep_seconds' | 'rep_rest_seconds' | 'set_rest_seconds' | 'prep_seconds' | 'duration_seconds';
 
 export const countLabels: Record<Count, string> = {
 	sets: 'Sets',
@@ -74,7 +96,13 @@ export const countLabels: Record<Count, string> = {
 export const allCounts = Object.keys(countLabels) as Count[];
 
 // counts are the numbers each player screen uses, in the order the form shows them.
-export const kinds: { kind: Kind; label: string; icon: IconName; hint: string; counts: Count[] }[] = [
+export const kinds: {
+	kind: Kind;
+	label: string;
+	icon: IconName;
+	hint: string;
+	counts: Count[];
+}[] = [
 	{
 		kind: 'reps_and_sets',
 		label: 'Reps & sets',
@@ -86,7 +114,7 @@ export const kinds: { kind: Kind; label: string; icon: IconName; hint: string; c
 		kind: 'timed_reps',
 		label: 'Timed reps',
 		icon: 'timer',
-		hint: 'Each rep runs a countdown timer — good for holds, stretches, or timed intervals.',
+		hint: 'Each rep runs a countdown. Good for holds, stretches and timed intervals.',
 		counts: ['sets', 'reps', 'rep_seconds', 'rep_rest_seconds', 'set_rest_seconds', 'prep_seconds']
 	},
 	{
@@ -116,7 +144,7 @@ export function setByLadder(e: Pick<Exercise, 'kind' | 'ladder'>, c: Count): boo
 }
 
 // A Draft is an exercise as the form holds it: text boxes hold strings, never null.
-export type Draft = Pick<Exercise, 'name' | 'kind' | 'per_side' | 'ladder' | Count> & {
+export type Draft = Pick<Exercise, 'name' | 'kind' | 'sides' | 'side_switch_seconds' | 'ladder' | 'test' | 'target_pct' | Count> & {
 	notes: string;
 	source: string;
 	tags: string;
@@ -137,8 +165,11 @@ export function toDraft(e?: Exercise): Draft {
 		set_rest_seconds: e?.set_rest_seconds ?? null,
 		prep_seconds: e?.prep_seconds ?? null,
 		duration_seconds: e?.duration_seconds ?? null,
-		per_side: e?.per_side ?? false,
+		sides: e?.sides ?? 'none',
+		side_switch_seconds: e?.side_switch_seconds ?? null,
 		ladder: e?.ladder ?? null,
+		test: e?.test ?? null,
+		target_pct: e?.target_pct ?? null,
 		// A new exercise starts with one empty row, as V1's form did.
 		media: (e?.media ?? [{ url: null, thumb_url: null }]).map((m) => ({
 			url: m.url ?? '',
@@ -148,7 +179,7 @@ export function toDraft(e?: Exercise): Draft {
 }
 
 // toBody sends a count only when the form shows it, so switching the type
-// drops the numbers the old type used, and per side and a ladder go with them.
+// drops the numbers the old type used, and the sides and a ladder go with them.
 // The server trims the text, drops empty media rows and sets reps from a ladder.
 export function toBody(d: Draft, shown: (c: Count) => boolean) {
 	const counts = Object.fromEntries(allCounts.map((c) => [c, shown(c) ? d[c] : null]));
@@ -159,8 +190,15 @@ export function toBody(d: Draft, shown: (c: Count) => boolean) {
 		source: d.source,
 		tags: d.tags.split(','),
 		...counts,
-		per_side: allCounts.some(shown) && d.per_side,
+		sides: !allCounts.some(shown)
+			? 'none'
+			: d.sides === 'alternate' && d.kind !== 'timed_reps'
+				? 'sequential'
+				: d.sides,
+		side_switch_seconds: allCounts.some(shown) && sideCount(d) === 2 ? d.side_switch_seconds : null,
 		ladder: d.kind === 'timed_reps' ? d.ladder : null,
+		test: d.test,
+		target_pct: d.kind === 'timed_reps' ? d.target_pct : null,
 		media: d.media
 	};
 }
@@ -168,6 +206,9 @@ export function toBody(d: Draft, shown: (c: Count) => boolean) {
 const fieldLabels: Record<string, string> = {
 	...countLabels,
 	ladder: 'Ladder',
+	sides: 'Sides',
+	side_switch_seconds: 'Switch time',
+	target_pct: 'Target',
 	name: 'Name',
 	kind: 'Type',
 	notes: 'Notes',
@@ -191,9 +232,9 @@ export function sourcesOf(exercises: Exercise[]) {
 	return distinct(exercises.flatMap((e) => (e.source ? [e.source] : [])));
 }
 
-export function summary(d: Pick<Exercise, 'kind' | 'per_side' | Count>): string {
+export function summary(d: Pick<Exercise, 'kind' | 'sides' | Count>): string {
 	const numbers = countSummary(d);
-	return numbers && d.per_side ? `${numbers} per side` : numbers;
+	return numbers && sideCount(d) === 2 ? `${numbers} per side` : numbers;
 }
 
 function countSummary(d: Pick<Exercise, 'kind' | Count>): string {

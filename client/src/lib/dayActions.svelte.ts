@@ -1,3 +1,4 @@
+import { confirmSheet } from './confirm.svelte';
 import { goto, invalidateAll } from '$app/navigation';
 import { describe, request } from './api';
 import type { ScheduledDay } from './plan';
@@ -23,7 +24,7 @@ export class DayActions {
 		this.starting = true;
 		this.error = { id: '', message: '' };
 		try {
-			const run = await startRun({ scheduled: d.id });
+			const run = await startRun({ scheduled: d.id, template: d.template });
 			await goto(`/run/${run.id}`);
 		} catch (e) {
 			this.error = { id: d.id, message: describe(e, (f) => labels[f] ?? f) };
@@ -63,7 +64,7 @@ export class DayActions {
 			return;
 		}
 		const warning = d.cycle ? ' It comes back if you change the dates, the block or the days of its cycle.' : '';
-		if (!d.repeat && !confirm(`Take ${d.template_name} off this day?${warning}`)) return;
+		if (!d.repeat && !(await confirmSheet({ title: `Take ${d.template_name} off this day?`, text: warning.trim() || undefined, ok: 'Take off', danger: true }))) return;
 		this.doing = `remove:${d.id}`;
 		this.error = { id: '', message: '' };
 		try {

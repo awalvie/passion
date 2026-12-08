@@ -46,8 +46,9 @@
 
 	async function finish(e: SubmitEvent) {
 		e.preventDefault();
-		busy = true;
 		error = '';
+		if (!(await openRun.confirmFinish())) return;
+		busy = true;
 		const r = openRun.run!;
 		if (!editing) openRun.logTimer();
 		Object.assign(r, {

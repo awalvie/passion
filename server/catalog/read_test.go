@@ -108,6 +108,20 @@ func TestReadLadderSetsTheReps(t *testing.T) {
 	}
 }
 
+func TestReadTakesTheTestKey(t *testing.T) {
+	body := "id: " + hangID + "\nname: Hang\nstyle: reps_and_sets\n"
+	if f := readOne(t, body+"test: reps\n").Fields; f.Test == nil || *f.Test != "reps" {
+		t.Fatalf("test %v, want reps", f.Test)
+	}
+	if f := readOne(t, body).Fields; f.Test != nil {
+		t.Fatalf("test %v, want none", f.Test)
+	}
+	_, err := Read(mapTree("mine", map[string]string{"movements/hang.yaml": body + "test: seconds\n"}))
+	if err == nil || !strings.Contains(err.Error(), "test must be load or reps") {
+		t.Fatalf("error %v, want a refusal of an unknown metric", err)
+	}
+}
+
 func TestReadRefuses(t *testing.T) {
 	good := "id: " + hangID + "\nname: Hang\nstyle: open\n"
 	timed := "id: " + hangID + "\nname: Hang\nstyle: timed_reps\n"
@@ -173,5 +187,16 @@ func TestReadReportsEveryBadFile(t *testing.T) {
 	}))
 	if err == nil || !strings.Contains(err.Error(), "movements/a.yaml") || !strings.Contains(err.Error(), "movements/b.yaml") {
 		t.Fatalf("error %v, want both files named", err)
+	}
+}
+
+func TestReadTakesTheTargetKey(t *testing.T) {
+	body := "id: " + hangID + "\nname: Hang\nstyle: timed_reps\n"
+	if f := readOne(t, body+"target_pct: 80\n").Fields; f.TargetPct == nil || *f.TargetPct != 80 {
+		t.Fatalf("target %v, want 80", f.TargetPct)
+	}
+	_, err := Read(mapTree("mine", map[string]string{"movements/hang.yaml": body + "target_pct: 200\n"}))
+	if err == nil || !strings.Contains(err.Error(), "target_pct must be between 1 and 150") {
+		t.Fatalf("error %v, want a refusal of 200", err)
 	}
 }

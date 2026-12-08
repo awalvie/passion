@@ -1,7 +1,10 @@
 <script lang="ts">
+import { confirmSheet } from '$lib/confirm.svelte';
 	import { notice } from '$lib/notice.svelte';
 	import { untrack } from 'svelte';
 	import Segmented from '$lib/Segmented.svelte';
+	import Select from '$lib/Select.svelte';
+	import { token } from '$lib/session';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { describe, request } from '$lib/api';
 	import { setSound, soundOn } from '$lib/audio';
@@ -16,8 +19,10 @@
 	import FormError from '$lib/FormError.svelte';
 	import { forgetGrades } from '$lib/grades';
 	import NavBar from '$lib/NavBar.svelte';
+	import Page from '$lib/Page.svelte';
 	import { hapticsOn, setHaptics, tickBox } from '$lib/haptics';
 	import { clearDrafts, clearRunStorage, clearToken } from '$lib/session';
+	import { openRun, unsentWrites } from '$lib/runState.svelte';
 	import { plural } from '$lib/text';
 	import { MediaQuery } from 'svelte/reactivity';
 
@@ -41,6 +46,53 @@
 		} catch (e) {
 			({ boulder, route } = before);
 			gradeError = describe(e, (f) => (f === 'boulder_grades' ? 'The boulder scale' : 'The route scale'));
+		}
+	}
+
+	const zoneNames = Intl.supportedValuesOf('timeZone');
+	let zone = $state(untrack(() => data.account.timezone));
+	let savedZone = untrack(() => data.account.timezone);
+	let zoneError = $state('');
+	const zones = $derived(
+		(zoneNames.includes(zone) ? zoneNames : [zone, ...zoneNames]).map((z) => ({ value: z, label: z.replaceAll('_', ' ') }))
+	);
+
+	$effect(() => {
+		const next = zone;
+		if (next === savedZone) return;
+		zoneError = '';
+		request('PUT', '/api/v1/accounts/me/timezone', { timezone: next }).then(
+			() => {
+				savedZone = next;
+				forgetGrades();
+				notice.text = 'Time zone saved';
+			},
+			(e) => {
+				zone = savedZone;
+				zoneError = describe(e, () => 'The time zone');
+			}
+		);
+	});
+
+	let exporting = $state(false);
+	let exportError = $state('');
+
+	async function exportData() {
+		exporting = true;
+		exportError = '';
+		try {
+			const res = await fetch('/api/v1/accounts/me/export', { headers: { Authorization: `Bearer ${token()}` } });
+			if (!res.ok) throw new Error();
+			const url = URL.createObjectURL(await res.blob());
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `passion-export-${new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date())}.json`;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch {
+			exportError = 'Could not export. Try again.';
+		} finally {
+			exporting = false;
 		}
 	}
 
@@ -83,7 +135,7 @@
 	}
 
 	async function dropCentre() {
-		if (!centre || !confirm(`Delete ${centre.name}? Your sessions stay.`)) return;
+		if (!centre || !(await confirmSheet({ title: `Delete ${centre.name}?`, text: 'Your sessions stay.', ok: 'Delete', danger: true }))) return;
 		doing = 'delete';
 		try {
 			await request('DELETE', `/api/v1/centres/${centre.id}`);
@@ -119,6 +171,9 @@
 	}
 
 	async function signOut() {
+		if (openRun.run && openRun.writes.length) await openRun.settle();
+		const unsent = unsentWrites();
+		if (unsent && !(await confirmSheet({ title: 'Log out?', text: `${unsent === 1 ? '1 change has' : `${unsent} changes have`} not reached the server and will be lost. This cannot be undone.`, ok: 'Log out', danger: true }))) return;
 		try {
 			await request('DELETE', '/api/v1/tokens/current');
 		} catch {
@@ -149,7 +204,7 @@
 	<NavBar back={{ href: '/', label: 'Today' }} />
 {/if}
 
-<div class="flex flex-col gap-3.5 px-4 pt-2 pb-8 lg:mx-auto lg:max-w-[1280px] lg:px-8 lg:pt-3">
+<Page class="flex flex-col gap-3.5 pt-2 lg:pt-3">
 	<header class="px-1">
 		<h1 class="page-title break-words">{data.account.display_name || data.account.email}</h1>
 		{#if data.account.display_name}
@@ -177,6 +232,14 @@
 						</div>
 					{/each}
 					<FormError message={gradeError} />
+				</div>
+			</Section>
+
+			<Section title="Time zone">
+				<div class="flex flex-col gap-2 rounded-3xl bg-surface p-[18px] shadow-card">
+					<Select bind:value={zone} options={zones} label="Time zone" />
+					<p class="text-xs font-semibold text-ink-2">Sets which day a session counts on. Past sessions and planned days stay where they are.</p>
+					<FormError message={zoneError} />
 				</div>
 			</Section>
 
@@ -219,10 +282,18 @@
 				</div>
 			</Section>
 
+			<Section title="Your data">
+				<div class="flex flex-col gap-2 rounded-3xl bg-surface p-[18px] shadow-card">
+					<Button variant="secondary" disabled={exporting} onclick={exportData}>{exporting ? 'Exporting…' : 'Export my data'}</Button>
+					<p class="text-xs font-semibold text-ink-2">Everything you have logged, as one file.</p>
+					<FormError message={exportError} />
+				</div>
+			</Section>
+
 			<Button variant="danger" onclick={signOut}>Log out</Button>
 		</div>
 	</div>
-</div>
+</Page>
 
 <Sheet bind:open={centreOpen} title={centreTitle}>
 	{#if centre}

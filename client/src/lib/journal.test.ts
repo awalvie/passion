@@ -91,7 +91,9 @@ test("a day's sessions come in the order they started, each with its journal", (
 		timezone: 'UTC',
 		finished_at: null,
 		elapsed_seconds: 3600,
-		place: null
+		place: null,
+		rpe: null,
+		energy: null
 	});
 	const runs = [run('late', '2026-10-28', '2026-10-28T18:00:00Z'), run('other', '2026-10-27', '2026-10-27T09:00:00Z'), run('early', '2026-10-28', '2026-10-28T07:00:00Z')];
 	const day = sessionsOn('2026-10-28', runs, [session('late', '2026-10-28', { rpe: 7 })]);

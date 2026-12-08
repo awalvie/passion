@@ -1,3 +1,6 @@
+import type { Sides } from './exercise';
+import { loadOf } from './sideLoad';
+
 // The timer for a timed-reps step, as pure functions of the clock. Nothing
 // counts down: the phase is worked out from the time since the start, so a
 // locked phone or a reload loses nothing.
@@ -9,7 +12,8 @@ export type TimedStep = {
 	rep_rest_seconds: number | null;
 	set_rest_seconds: number | null;
 	prep_seconds: number | null;
-	per_side: boolean;
+	sides: Sides;
+	side_switch_seconds: number | null;
 	ladder: number[] | null;
 };
 
@@ -34,13 +38,15 @@ export function repSeconds(s: TimedStep, rep: number): number {
 	return s.ladder?.[rep - 1] ?? s.rep_seconds ?? 0;
 }
 
+// A split load (right set) gives each Right block its own weight.
 // timedRows are the rows of the blocks done, after the rows already logged,
 // which stay as they are. A row holds the hangs its block ran: a hang skipped
 // before 1 s is no rep. A ladder, or a block with a hang cut short, logs how
 // long each hang was held.
-export function timedRows<T>(s: TimedStep, phases: Phase[], done: number[], logged: T[], weight_kg: number | null) {
+export function timedRows<T>(s: TimedStep, phases: Phase[], done: number[], logged: T[], weight: number | null, right?: number | null) {
 	const built = done.slice(logged.length).map((n, i) => {
 		const block = logged.length + i;
+		const weight_kg = loadOf({ weight, right }, block);
 		const held = phases
 			.filter((p) => p.block === block && p.kind === 'hang')
 			.slice(0, n)
@@ -54,7 +60,8 @@ export function timedRows<T>(s: TimedStep, phases: Phase[], done: number[], logg
 
 // extra is time added to phases, by their index, as +30 s adds to a rest.
 export function timeline(s: TimedStep, extra: Record<number, number> = {}): Phase[] {
-	const sides = s.per_side ? (['Left', 'Right'] as const) : ([null] as const);
+	if (s.sides === 'alternate') return alternate(s, extra);
+	const sides = s.sides === 'sequential' ? (['Left', 'Right'] as const) : ([null] as const);
 	const reps = s.reps ?? 1;
 	const out: Phase[] = [];
 	const push = (p: Phase) => p.ms > 0 && out.push(p);
@@ -66,13 +73,44 @@ export function timeline(s: TimedStep, extra: Record<number, number> = {}): Phas
 				push({ kind: 'hang', block, set, side, rep, ms: repSeconds(s, rep) * 1000 });
 				const last = rep === reps;
 				const lastSide = i === sides.length - 1;
-				const rest = last && lastSide ? s.set_rest_seconds : s.rep_rest_seconds;
+				const switching = last && !lastSide;
+				const rest = switching ? (s.side_switch_seconds ?? s.rep_rest_seconds) : last && lastSide ? s.set_rest_seconds : s.rep_rest_seconds;
 				if (!(last && lastSide && set === s.sets)) push({ kind: 'rest', block, set, side, rep, ms: (rest ?? 0) * 1000 });
 			}
 			block++;
 		}
 	}
-	return out.map((p, i) => (extra[i] ? { ...p, ms: p.ms + extra[i] } : p));
+	return withExtra(out, extra);
+}
+
+const withExtra = (out: Phase[], extra: Record<number, number>) => out.map((p, i) => (extra[i] ? { ...p, ms: p.ms + extra[i] } : p));
+
+// The short prep before the second arm of an alternating pair, on top of the
+// switch time.
+const ALTERNATE_PREP_MS = 3000;
+
+// alternate hangs Left, then Right, rep by rep: the other arm's hang is the
+// rest. Each set still logs a Left block and a Right block.
+function alternate(s: TimedStep, extra: Record<number, number>): Phase[] {
+	const reps = s.reps ?? 1;
+	const sets = s.sets ?? 1;
+	const out: Phase[] = [];
+	const push = (p: Phase) => p.ms > 0 && out.push(p);
+	push({ kind: 'prep', block: 0, set: 1, side: 'Left', rep: 1, ms: (s.prep_seconds ?? 0) * 1000 });
+	for (let set = 1; set <= sets; set++) {
+		const left = (set - 1) * 2;
+		for (let rep = 1; rep <= reps; rep++) {
+			const ms = repSeconds(s, rep) * 1000;
+			push({ kind: 'hang', block: left, set, side: 'Left', rep, ms });
+			push({ kind: 'rest', block: left, set, side: 'Left', rep, ms: (s.side_switch_seconds ?? 0) * 1000 });
+			push({ kind: 'prep', block: left + 1, set, side: 'Right', rep, ms: ALTERNATE_PREP_MS });
+			push({ kind: 'hang', block: left + 1, set, side: 'Right', rep, ms });
+			const done = rep === reps;
+			if (done && set === sets) continue;
+			push({ kind: 'rest', block: left + 1, set, side: 'Right', rep, ms: ((done ? s.set_rest_seconds : s.rep_rest_seconds) ?? 0) * 1000 });
+		}
+	}
+	return withExtra(out, extra);
 }
 
 export function newClock(now: number): Clock {
@@ -148,11 +186,23 @@ export function endSet(phases: Phase[], c: Clock, now: number, short: Record<num
 	const { index } = at(phases, ms);
 	if (phases[index]?.kind === 'prep') return { clock: c, short };
 	const block = phases[index]?.block ?? 0;
-	const lastHang = phases.findLastIndex((p) => p.block === block && p.kind === 'hang');
+	const ended = alternating(phases, block);
+	const lastHang = phases.findLastIndex((p) => ended.includes(p.block) && p.kind === 'hang');
 	return {
 		clock: jump(c, now, startOf(phases, lastHang + 1)),
-		short: { ...short, [block]: hangsDone(phases, ms, block) }
+		short: { ...short, ...Object.fromEntries(ended.map((b) => [b, hangsDone(phases, ms, b)])) }
 	};
+}
+
+// alternating names the blocks that share a set with a block: its own, and for
+// an alternating set the other arm's too.
+function alternating(phases: Phase[], block: number): number[] {
+	const set = phases.find((p) => p.block === block)?.set;
+	const pair = new Set(phases.filter((p) => p.set === set && p.kind === 'hang').map((p) => p.block));
+	const mine = phases.findIndex((p) => p.block === block && p.kind === 'hang');
+	const other = phases.findIndex((p, i) => p.block !== block && pair.has(p.block) && p.kind === 'hang' && i > mine);
+	const last = phases.findLastIndex((p) => p.block === block && p.kind === 'hang');
+	return other >= 0 && other < last ? [...pair] : [block];
 }
 
 // hangsDone counts a block's hangs that ended by a time.
@@ -175,9 +225,8 @@ export function rows(phases: Phase[], ms: number, short: Record<number, number>,
 		const lastHang = phases.findLastIndex((p) => p.block === block && p.kind === 'hang');
 		const over = block in short || ms >= startOf(phases, lastHang + 1);
 		const done = short[block] ?? hangsDone(phases, ms, block);
-		if (over) out.push(done);
-		else if (partial && done) out.push(done);
-		if (!over) break;
+		if (over || (partial && done)) out.push(done);
+		else break;
 	}
 	return out;
 }

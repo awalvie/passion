@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +31,7 @@ type Climb struct {
 	Goes        []string  `db:"goes"`
 	Seconds     *int      `db:"seconds"`
 	Stars       *int      `db:"stars"`
+	Label       *string   `db:"label"`
 	Focus       *string   `db:"focus"`
 	Notes       *string   `db:"notes"`
 	CreatedAt   time.Time `db:"created_at"`
@@ -41,6 +43,9 @@ type Climb struct {
 func (c Climb) Sent() bool {
 	return c.GradeSystem != nil && slices.Contains(c.Goes, GoSend)
 }
+
+// MaxClimbLabel is the longest label on a climb, in characters.
+const MaxClimbLabel = 40
 
 // The two kinds of go on a climb.
 const (
@@ -70,6 +75,7 @@ type ClimbFields struct {
 	Goes    []string
 	Seconds *int
 	Stars   *int
+	Label   *string
 	Focus   *string
 	Notes   *string
 
@@ -154,6 +160,10 @@ func (f ClimbFields) Clean() (ClimbFields, map[string]string) {
 	if f.Stars != nil && (*f.Stars < 1 || *f.Stars > 3) {
 		problems["stars"] = "must be 1 to 3"
 	}
+	f.Label = optional(f.Label)
+	if f.Label != nil && utf8.RuneCountInString(*f.Label) > MaxClimbLabel {
+		problems["label"] = fmt.Sprintf("must be at most %d characters", MaxClimbLabel)
+	}
 	f.Focus = optional(f.Focus)
 	f.Notes = optional(f.Notes)
 	return f, problems
@@ -164,7 +174,7 @@ func (f ClimbFields) Clean() (ClimbFields, map[string]string) {
 var ErrNoClimb = errors.New("no such climb")
 
 const climbColumns = `id, step, exercise, position, discipline, setting, board, angle, rope_style, grade, grade_system,
-	grade_rank, goes, seconds, stars, focus, notes, created_at, updated_at`
+	grade_rank, goes, seconds, stars, label, focus, notes, created_at, updated_at`
 
 // PutClimb writes one climb by the id the client picked, so a retry writes
 // the same climb. A step with a climb counts as done. It takes
@@ -199,16 +209,16 @@ func PutClimb(ctx context.Context, pool *pgxpool.Pool, owner, runID, climbID str
 	// row here, so it reads as a climb that does not exist.
 	rows, err := tx.Query(ctx, `
 		INSERT INTO climb (id, run, owner, step, exercise, position, discipline, setting, board, angle, rope_style,
-			grade, grade_system, grade_rank, goes, seconds, stars, focus, notes)
+			grade, grade_system, grade_rank, goes, seconds, stars, label, focus, notes)
 		VALUES (@id, @run, @owner, @step, @exercise, @position, @discipline, @setting, @board, @angle, @rope_style,
-			@grade, @grade_system, @grade_rank, @goes, @seconds, @stars, @focus, @notes)
+			@grade, @grade_system, @grade_rank, @goes, @seconds, @stars, @label, @focus, @notes)
 		ON CONFLICT (id) DO UPDATE SET
 			step = excluded.step, exercise = excluded.exercise, position = excluded.position,
 			discipline = excluded.discipline,
 			setting = excluded.setting, board = excluded.board, angle = excluded.angle, rope_style = excluded.rope_style,
 			grade = excluded.grade, grade_system = excluded.grade_system,
 			grade_rank = excluded.grade_rank, goes = excluded.goes,
-			seconds = excluded.seconds, stars = excluded.stars,
+			seconds = excluded.seconds, stars = excluded.stars, label = excluded.label,
 			focus = excluded.focus, notes = excluded.notes
 		WHERE climb.run = excluded.run AND climb.owner = excluded.owner
 		RETURNING `+climbColumns, pgx.NamedArgs{
@@ -229,6 +239,7 @@ func PutClimb(ctx context.Context, pool *pgxpool.Pool, owner, runID, climbID str
 		"goes":         f.Goes,
 		"seconds":      f.Seconds,
 		"stars":        f.Stars,
+		"label":        f.Label,
 		"focus":        f.Focus,
 		"notes":        f.Notes,
 	})

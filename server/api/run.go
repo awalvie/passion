@@ -70,7 +70,29 @@ type runRequest struct {
 	// example: The Castle
 	Place *string `json:"place"`
 
+	// Your weight on the day, in kg, between 20 and 400. null when you did
+	// not type one.
+	//
+	// example: 70.5
+	BodyweightKG *float64 `json:"bodyweight_kg"`
+
 	Notes *string `json:"notes"`
+
+	// The revision of the run this body was made from. If the run has moved
+	// on since, the write is refused with 409 and the client reads the run
+	// again. Left out, nothing is checked.
+	//
+	// example: 3
+	Revision *int `json:"revision"`
+
+	// Read only when the id is new and revision is 0: the run the phone made
+	// offline is stored as it is, and copies this template's plan. Leave it
+	// out for an open run.
+	Template *string `json:"template"`
+
+	// As template, for a run started from a scheduled session. Send one or
+	// the other.
+	Scheduled *string `json:"scheduled"`
 
 	journalBody
 }
@@ -223,6 +245,17 @@ type runResponse struct {
 	Place          *string `json:"place"`
 	Notes          *string `json:"notes"`
 
+	// Your weight on the day, in kg, between 20 and 400. null when you did
+	// not type one.
+	//
+	// example: 70.5
+	BodyweightKG *float64 `json:"bodyweight_kg"`
+
+	// Counts the changes to the body. Send it back with the next body write.
+	//
+	// example: 3
+	Revision int `json:"revision"`
+
 	journalBody
 
 	// Every set logged in the run, by step.
@@ -242,6 +275,11 @@ type runSummaryBody struct {
 	FinishedAt     *time.Time `json:"finished_at"`
 	ElapsedSeconds *int       `json:"elapsed_seconds"`
 	Place          *string    `json:"place"`
+	BodyweightKG   *float64   `json:"bodyweight_kg"`
+	// How hard the session felt, 1 to 10, when the journal says.
+	RPE *int `json:"rpe"`
+	// How much energy the person had, 1 to 5, when the journal says.
+	Energy *int `json:"energy"`
 	// The time zone the run's day was worked out in.
 	//
 	// example: Europe/London
@@ -259,15 +297,21 @@ type runListResponse struct {
 //
 // # List your runs
 //
-// Finished or not, newest day first.
+// Finished or not, newest day first. With finished=false, only the runs still
+// open.
 //
+//	Parameters:
+//	  + name: finished
+//	    in: query
+//	    description: Send false to list only runs that are still open.
+//	    type: boolean
 //	Security:
 //	  bearer:
 //	Responses:
 //	  200: runListResponse
 //	  401: unauthenticated
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, who db.Authenticated) {
-	list, err := db.ListRuns(r.Context(), s.pool, who.AccountID)
+	list, err := db.ListRuns(r.Context(), s.pool, who.AccountID, r.URL.Query().Get("finished") == "false")
 	if s.failed(w, err) {
 		return
 	}
@@ -284,6 +328,9 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, who db.Authent
 			FinishedAt:     run.FinishedAt,
 			ElapsedSeconds: run.ElapsedSeconds,
 			Place:          run.Place,
+			BodyweightKG:   run.BodyweightKG,
+			RPE:            run.RPE,
+			Energy:         run.Energy,
 			HasJournal:     run.HasJournal,
 		})
 	}
@@ -365,8 +412,12 @@ func (s *Server) readRun(w http.ResponseWriter, r *http.Request, who db.Authenti
 //
 // # Replace a run
 //
-// Sets everything but the plan, the template and the finish. A field left out
-// or sent as null is cleared. A finished run can still be changed.
+// Sets everything but the plan, the template and the finish. With a new id and
+// revision 0 it makes the run instead, so a phone with no signal can start one
+// and send it later; sending it twice makes one run. A field left out
+// or sent as null is cleared. A finished run can still be changed. A body made
+// from an older revision is refused with 409, so it cannot delete what another
+// device logged.
 //
 //	Security:
 //	  bearer:
@@ -374,6 +425,7 @@ func (s *Server) readRun(w http.ResponseWriter, r *http.Request, who db.Authenti
 //	  200: runResponse
 //	  401: unauthenticated
 //	  404: notFound
+//	  409: conflict
 //	  422: validationFailed
 func (s *Server) updateRun(w http.ResponseWriter, r *http.Request, who db.Authenticated) {
 	var req runRequest
@@ -398,7 +450,37 @@ func (s *Server) updateRun(w http.ResponseWriter, r *http.Request, who db.Authen
 		return
 	}
 
+	var start db.RunStart
+	creating := req.Revision != nil && *req.Revision == 0
+	if creating {
+		start, more = db.RunStart{Template: req.Template, Scheduled: req.Scheduled, Name: f.Name, StartedAt: f.StartedAt}.Clean()
+		maps.Copy(problems, more)
+		if len(problems) > 0 {
+			writeFieldErrors(w, problems)
+			return
+		}
+		made, err := db.CreateRun(r.Context(), s.pool, who.AccountID, r.PathValue("id"), start, f)
+		switch {
+		case err == nil:
+			writeJSON(w, http.StatusOK, toRunResponse(made))
+			return
+		case errors.Is(err, db.ErrNoSessionTemplate):
+			writeFieldErrors(w, map[string]string{"template": "is not a session template you can see"})
+			return
+		case errors.Is(err, db.ErrNoScheduledSession):
+			writeFieldErrors(w, map[string]string{"scheduled": "is not a scheduled session of yours"})
+			return
+		case !errors.Is(err, db.ErrRunExists):
+			writeInternal(w, s.log, err)
+			return
+		}
+	}
+
 	updated, err := db.UpdateRun(r.Context(), s.pool, who.AccountID, r.PathValue("id"), f)
+	if errors.Is(err, db.ErrStaleRun) {
+		writeError(w, http.StatusConflict, CodeConflict, "This run changed on another device. Read it again.")
+		return
+	}
 	if s.failed(w, err, db.ErrNoRun) {
 		return
 	}
@@ -480,7 +562,9 @@ func (req runRequest) fields() db.RunFields {
 		ElapsedSeconds: req.ElapsedSeconds,
 		Place:          req.Place,
 		Notes:          req.Notes,
+		BodyweightKG:   req.BodyweightKG,
 		Journal:        db.Journal(req.journalBody),
+		Revision:       req.Revision,
 	}
 }
 
@@ -579,6 +663,8 @@ func toRunResponse(run db.Run) runResponse {
 		ElapsedSeconds: run.ElapsedSeconds,
 		Place:          run.Place,
 		Notes:          run.Notes,
+		BodyweightKG:   run.BodyweightKG,
+		Revision:       run.Revision,
 		journalBody:    journalBody(j),
 		Sets:           toSetBodies(run.Sets),
 		Climbs:         toClimbBodies(run.Climbs),

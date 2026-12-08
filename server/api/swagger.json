@@ -73,6 +73,32 @@
         ]
       }
     },
+    "/api/v1/accounts/me/export": {
+      "get": {
+        "description": "One JSON document with the account's own exercises, sessions, cycles,\nplanned sessions, repeats, runs with their sets and climbs, journal, goals,\ntime off and centres, as stored. It never holds another account's rows, a\npassword hash or a sign-in token. The version field is 1 and changes only\nwhen a key is removed or changes meaning.",
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Export your data",
+        "operationId": "exportAccount",
+        "responses": {
+          "200": {
+            "description": "the export, sent as a file"
+          },
+          "401": {
+            "$ref": "#/responses/unauthenticated"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/accounts/me/grades": {
       "put": {
         "tags": [
@@ -91,6 +117,32 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/accountResponse"
+          },
+          "401": {
+            "$ref": "#/responses/unauthenticated"
+          },
+          "422": {
+            "$ref": "#/responses/validationFailed"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/accounts/me/timezone": {
+      "put": {
+        "description": "New runs and goals use the new zone from now on. Runs already logged keep\ntheir date and zone, and planned sessions keep their calendar days.",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change your time zone",
+        "operationId": "setTimezone",
         "responses": {
           "200": {
             "$ref": "#/responses/accountResponse"
@@ -1176,12 +1228,20 @@
     },
     "/api/v1/runs": {
       "get": {
-        "description": "Finished or not, newest day first.",
+        "description": "Finished or not, newest day first. With finished=false, only the runs still\nopen.",
         "tags": [
           "runs"
         ],
         "summary": "List your runs",
         "operationId": "listRuns",
+        "parameters": [
+          {
+            "type": "boolean",
+            "description": "Send false to list only runs that are still open.",
+            "name": "finished",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1276,7 +1336,7 @@
         ]
       },
       "put": {
-        "description": "Sets everything but the plan, the template and the finish. A field left out\nor sent as null is cleared. A finished run can still be changed.",
+        "description": "Sets everything but the plan, the template and the finish. With a new id and\nrevision 0 it makes the run instead, so a phone with no signal can start one\nand send it later; sending it twice makes one run. A field left out\nor sent as null is cleared. A finished run can still be changed. A body made\nfrom an older revision is refused with 409, so it cannot delete what another\ndevice logged.",
         "tags": [
           "runs"
         ],
@@ -1313,6 +1373,9 @@
           },
           "404": {
             "$ref": "#/responses/notFound"
+          },
+          "409": {
+            "$ref": "#/responses/conflict"
           },
           "422": {
             "$ref": "#/responses/validationFailed"
@@ -1915,7 +1978,7 @@
     },
     "/api/v1/sets": {
       "get": {
-        "description": "Every set in your finished runs from one day to another, both included,\nby day, then by run, then by step and set, each with its step's name, kind\nand tags.",
+        "description": "Every set in your finished runs from one day to another, both included,\nby day, then by run, then by step and set, each with its step's name, kind\nand tags. Pass test=true for the sets of tests only.",
         "tags": [
           "runs"
         ],
@@ -1937,6 +2000,13 @@
             "name": "to",
             "in": "query",
             "required": true
+          },
+          {
+            "type": "boolean",
+            "x-go-name": "Test",
+            "description": "Pass true to list only the sets of tests.",
+            "name": "test",
+            "in": "query"
           }
         ],
         "responses": {
@@ -2356,6 +2426,12 @@
           "x-go-name": "ID",
           "example": "01a0bf77-d7e8-76ea-96cc-f09cbca175a3"
         },
+        "label": {
+          "description": "A short name to tell it apart, up to 40 characters.",
+          "type": "string",
+          "x-go-name": "Label",
+          "example": "green, door wall"
+        },
         "notes": {
           "type": "string",
           "x-go-name": "Notes"
@@ -2478,6 +2554,12 @@
           "type": "string",
           "x-go-name": "GradeSystem",
           "example": "font"
+        },
+        "label": {
+          "description": "A short name to tell it apart, up to 40 characters.",
+          "type": "string",
+          "x-go-name": "Label",
+          "example": "green, door wall"
         },
         "notes": {
           "type": "string",
@@ -2837,6 +2919,12 @@
           "x-go-name": "ID",
           "example": "01a0bf77-d7e8-76ea-96cc-f09cbca175a3"
         },
+        "label": {
+          "description": "A short name to tell it apart, up to 40 characters.",
+          "type": "string",
+          "x-go-name": "Label",
+          "example": "green, door wall"
+        },
         "local_date": {
           "description": "The run's day.",
           "type": "string",
@@ -2903,6 +2991,19 @@
     "datedSetBody": {
       "type": "object",
       "properties": {
+        "bodyweight_date": {
+          "description": "The day that weight was typed.",
+          "type": "string",
+          "x-go-name": "BodyweightDate",
+          "example": "2026-03-01"
+        },
+        "bodyweight_kg": {
+          "description": "Your weight for this set's run in kg: the run's own, else the newest\nearlier finished run's. null when none was ever typed.",
+          "type": "number",
+          "format": "double",
+          "x-go-name": "BodyweightKG",
+          "example": 70.5
+        },
         "exercise": {
           "description": "The exercise the step pointed at when the set was written.",
           "type": "string",
@@ -2933,6 +3034,20 @@
           "format": "int64",
           "x-go-name": "Number",
           "example": 1
+        },
+        "planned_reps": {
+          "description": "The reps the step planned in a set. null when it planned none.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "PlannedReps",
+          "example": 2
+        },
+        "planned_seconds": {
+          "description": "The seconds the step planned for each hang. null when it planned none.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "PlannedSeconds",
+          "example": 7
         },
         "rep_seconds": {
           "description": "Each rep's time, when they differ, as a ladder's. seconds is then empty.",
@@ -2983,6 +3098,12 @@
           "example": [
             "fingers"
           ]
+        },
+        "test": {
+          "description": "The step's test metric as the run held it, load or reps. Empty when the\nstep was not a test.",
+          "type": "string",
+          "x-go-name": "Test",
+          "example": "load"
         },
         "weight_kg": {
           "description": "Added weight. Below zero is assistance, and zero is bodyweight.",
@@ -3037,7 +3158,7 @@
       "type": "object",
       "properties": {
         "code": {
-          "description": "One of validation_failed, invalid_credentials, unauthenticated,\nnot_found or internal.",
+          "description": "One of validation_failed, invalid_credentials, unauthenticated,\nnot_found, conflict or internal.",
           "type": "string",
           "x-go-name": "Code",
           "example": "validation_failed"
@@ -3137,11 +3258,6 @@
           "x-go-name": "Notes",
           "example": "7 seconds on, 3 off. Stop when the grip goes"
         },
-        "per_side": {
-          "description": "True when the numbers count for each side, as in 6 reps per side.",
-          "type": "boolean",
-          "x-go-name": "PerSide"
-        },
         "prep_seconds": {
           "type": "integer",
           "format": "int64",
@@ -3178,6 +3294,19 @@
           "x-go-name": "Sets",
           "example": 4
         },
+        "side_switch_seconds": {
+          "description": "The pause when the hang changes sides, in seconds. Empty uses the\ndefault for the mode.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "SideSwitchSeconds",
+          "example": 10
+        },
+        "sides": {
+          "description": "How the two sides are timed: none, sequential (all reps on one side,\nthen the other) or alternate (a rep each side in turn). Empty is none.",
+          "type": "string",
+          "x-go-name": "Sides",
+          "example": "alternate"
+        },
         "source": {
           "description": "Who or what the method is known by.",
           "type": "string",
@@ -3194,6 +3323,19 @@
             "hangboard",
             "fingers"
           ]
+        },
+        "target_pct": {
+          "description": "The share of your newest max hang test, as total load, to hang with.\nTimed exercises only, 1 to 150. Empty is no target.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TargetPct",
+          "example": 80
+        },
+        "test": {
+          "description": "Marks the exercise as a test whose result is followed: load (the\nheaviest valid set, against body weight) or reps (the most in one\nset). Empty is not a test.",
+          "type": "string",
+          "x-go-name": "Test",
+          "example": "load"
         }
       },
       "x-go-package": "passion/server/api"
@@ -3239,10 +3381,6 @@
         "notes": {
           "type": "string",
           "x-go-name": "Notes"
-        },
-        "per_side": {
-          "type": "boolean",
-          "x-go-name": "PerSide"
         },
         "prep_seconds": {
           "type": "integer",
@@ -3290,6 +3428,15 @@
           "type": "boolean",
           "x-go-name": "Shipped"
         },
+        "side_switch_seconds": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "SideSwitchSeconds"
+        },
+        "sides": {
+          "type": "string",
+          "x-go-name": "Sides"
+        },
         "source": {
           "type": "string",
           "x-go-name": "Source"
@@ -3300,6 +3447,15 @@
             "type": "string"
           },
           "x-go-name": "Tags"
+        },
+        "target_pct": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TargetPct"
+        },
+        "test": {
+          "type": "string",
+          "x-go-name": "Test"
         }
       },
       "x-go-package": "passion/server/api"
@@ -3557,6 +3713,19 @@
     "historySessionBody": {
       "type": "object",
       "properties": {
+        "bodyweight_date": {
+          "description": "The day that weight was typed.",
+          "type": "string",
+          "x-go-name": "BodyweightDate",
+          "example": "2026-03-01"
+        },
+        "bodyweight_kg": {
+          "description": "Your weight for this run in kg: its own, else the newest earlier\nfinished run's. null when none was ever typed.",
+          "type": "number",
+          "format": "double",
+          "x-go-name": "BodyweightKG",
+          "example": 70.5
+        },
         "climbs": {
           "description": "The exercise's climbs in this run, in the order they were climbed.",
           "type": "array",
@@ -3574,6 +3743,19 @@
           "type": "string",
           "x-go-name": "Name",
           "example": "Power"
+        },
+        "planned_reps": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "PlannedReps",
+          "example": 2
+        },
+        "planned_seconds": {
+          "description": "The seconds a hang and the reps a set the run planned for the exercise.\nnull when it planned none.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "PlannedSeconds",
+          "example": 7
         },
         "run": {
           "description": "The run's id.",
@@ -4065,6 +4247,13 @@
         "local_date"
       ],
       "properties": {
+        "bodyweight_kg": {
+          "description": "Your weight on the day, in kg, between 20 and 400. null when you did\nnot type one.",
+          "type": "number",
+          "format": "double",
+          "x-go-name": "BodyweightKG",
+          "example": 70.5
+        },
         "elapsed_seconds": {
           "description": "What the session timer showed, in seconds.",
           "type": "integer",
@@ -4112,12 +4301,24 @@
           "x-go-name": "Place",
           "example": "The Castle"
         },
+        "revision": {
+          "description": "The revision of the run this body was made from. If the run has moved\non since, the write is refused with 409 and the client reads the run\nagain. Left out, nothing is checked.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Revision",
+          "example": 3
+        },
         "rpe": {
           "description": "How hard the whole session felt, 1 to 10.",
           "type": "integer",
           "format": "int64",
           "x-go-name": "RPE",
           "example": 7
+        },
+        "scheduled": {
+          "description": "As template, for a run started from a scheduled session. Send one or\nthe other.",
+          "type": "string",
+          "x-go-name": "Scheduled"
         },
         "sections": {
           "description": "The working list, in order.",
@@ -4145,6 +4346,11 @@
           "format": "date-time",
           "x-go-name": "StartedAt"
         },
+        "template": {
+          "description": "Read only when the id is new and revision is 0: the run the phone made\noffline is stored as it is, and copies this template's plan. Leave it\nout for an open run.",
+          "type": "string",
+          "x-go-name": "Template"
+        },
         "went_well": {
           "type": "string",
           "x-go-name": "WentWell",
@@ -4156,6 +4362,13 @@
     "runResponse": {
       "type": "object",
       "properties": {
+        "bodyweight_kg": {
+          "description": "Your weight on the day, in kg, between 20 and 400. null when you did\nnot type one.",
+          "type": "number",
+          "format": "double",
+          "x-go-name": "BodyweightKG",
+          "example": 70.5
+        },
         "climbs": {
           "description": "Every climb logged in the run, in the order they were climbed.",
           "type": "array",
@@ -4223,6 +4436,13 @@
             "$ref": "#/definitions/sectionBody"
           },
           "x-go-name": "Plan"
+        },
+        "revision": {
+          "description": "Counts the changes to the body. Send it back with the next body write.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Revision",
+          "example": 3
         },
         "rpe": {
           "description": "How hard the whole session felt, 1 to 10.",
@@ -4430,11 +4650,6 @@
           "x-go-name": "Notes",
           "example": "7 seconds on, 3 off. Stop when the grip goes"
         },
-        "per_side": {
-          "description": "True when the numbers count for each side, as in 6 reps per side.",
-          "type": "boolean",
-          "x-go-name": "PerSide"
-        },
         "prep_seconds": {
           "type": "integer",
           "format": "int64",
@@ -4477,6 +4692,19 @@
           "x-go-name": "Sets",
           "example": 4
         },
+        "side_switch_seconds": {
+          "description": "The pause when the hang changes sides, in seconds. Empty uses the\ndefault for the mode.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "SideSwitchSeconds",
+          "example": 10
+        },
+        "sides": {
+          "description": "How the two sides are timed: none, sequential (all reps on one side,\nthen the other) or alternate (a rep each side in turn). Empty is none.",
+          "type": "string",
+          "x-go-name": "Sides",
+          "example": "alternate"
+        },
         "source": {
           "description": "Who or what the method is known by.",
           "type": "string",
@@ -4499,6 +4727,19 @@
             "hangboard",
             "fingers"
           ]
+        },
+        "target_pct": {
+          "description": "The share of your newest max hang test, as total load, to hang with.\nTimed exercises only, 1 to 150. Empty is no target.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TargetPct",
+          "example": 80
+        },
+        "test": {
+          "description": "Marks the exercise as a test whose result is followed: load (the\nheaviest valid set, against body weight) or reps (the most in one\nset). Empty is not a test.",
+          "type": "string",
+          "x-go-name": "Test",
+          "example": "load"
         }
       },
       "x-go-package": "passion/server/api"
@@ -4506,10 +4747,21 @@
     "runSummaryBody": {
       "type": "object",
       "properties": {
+        "bodyweight_kg": {
+          "type": "number",
+          "format": "double",
+          "x-go-name": "BodyweightKG"
+        },
         "elapsed_seconds": {
           "type": "integer",
           "format": "int64",
           "x-go-name": "ElapsedSeconds"
+        },
+        "energy": {
+          "description": "How much energy the person had, 1 to 5, when the journal says.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Energy"
         },
         "finished_at": {
           "type": "string",
@@ -4536,6 +4788,12 @@
         "place": {
           "type": "string",
           "x-go-name": "Place"
+        },
+        "rpe": {
+          "description": "How hard the session felt, 1 to 10, when the journal says.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RPE"
         },
         "started_at": {
           "type": "string",
@@ -5151,11 +5409,6 @@
           "x-go-name": "Notes",
           "example": "7 seconds on, 3 off. Stop when the grip goes"
         },
-        "per_side": {
-          "description": "True when the numbers count for each side, as in 6 reps per side.",
-          "type": "boolean",
-          "x-go-name": "PerSide"
-        },
         "prep_seconds": {
           "type": "integer",
           "format": "int64",
@@ -5192,6 +5445,19 @@
           "x-go-name": "Sets",
           "example": 4
         },
+        "side_switch_seconds": {
+          "description": "The pause when the hang changes sides, in seconds. Empty uses the\ndefault for the mode.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "SideSwitchSeconds",
+          "example": 10
+        },
+        "sides": {
+          "description": "How the two sides are timed: none, sequential (all reps on one side,\nthen the other) or alternate (a rep each side in turn). Empty is none.",
+          "type": "string",
+          "x-go-name": "Sides",
+          "example": "alternate"
+        },
         "source": {
           "description": "Who or what the method is known by.",
           "type": "string",
@@ -5208,6 +5474,19 @@
             "hangboard",
             "fingers"
           ]
+        },
+        "target_pct": {
+          "description": "The share of your newest max hang test, as total load, to hang with.\nTimed exercises only, 1 to 150. Empty is no target.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TargetPct",
+          "example": 80
+        },
+        "test": {
+          "description": "Marks the exercise as a test whose result is followed: load (the\nheaviest valid set, against body weight) or reps (the most in one\nset). Empty is not a test.",
+          "type": "string",
+          "x-go-name": "Test",
+          "example": "load"
         }
       },
       "x-go-package": "passion/server/api"
@@ -5299,6 +5578,18 @@
       },
       "x-go-package": "passion/server/api"
     },
+    "timezoneBody": {
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "description": "A name from the time zone database.",
+          "type": "string",
+          "x-go-name": "Timezone",
+          "example": "Europe/Oslo"
+        }
+      },
+      "x-go-package": "passion/server/api"
+    },
     "tokenResponse": {
       "type": "object",
       "properties": {
@@ -5322,6 +5613,12 @@
       "description": "An account.",
       "schema": {
         "$ref": "#/definitions/accountResponse"
+      }
+    },
+    "conflict": {
+      "description": "The run changed on another device since this copy was read.",
+      "schema": {
+        "$ref": "#/definitions/errorBody"
       }
     },
     "exerciseListResponse": {

@@ -51,6 +51,7 @@
 	--color-ground: var(--ground);
 	--color-surface: var(--surface);
 	--color-well: var(--well);
+	--color-well-ground: var(--well-ground);
 	--color-line: var(--line);
 	--color-ink: var(--ink);
 	--color-ink-2: var(--ink-2);
@@ -181,6 +182,13 @@ html {
 	&:where([data-theme='dark'], [data-theme='dark'] *) {
 		background: color-mix(in oklab, var(--ink) 15%, transparent);
 	}
+}
+
+@utility figure {
+	font-family: var(--font-digits);
+	font-weight: 700;
+	font-size: 26px;
+	line-height: 1.1;
 }
 
 @utility page-title {

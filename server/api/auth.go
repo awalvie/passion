@@ -350,3 +350,66 @@ func (s *Server) verify(encoded, plain string) error {
 	defer func() { <-s.hashing }()
 	return password.Verify(encoded, plain)
 }
+
+// swagger:model timezoneBody
+type timezoneBody struct {
+	// A name from the time zone database.
+	//
+	// example: Europe/Oslo
+	Timezone string `json:"timezone"`
+}
+
+// swagger:route PUT /api/v1/accounts/me/timezone accounts setTimezone
+//
+// # Change your time zone
+//
+// New runs and goals use the new zone from now on. Runs already logged keep
+// their date and zone, and planned sessions keep their calendar days.
+//
+//	Security:
+//	  bearer:
+//	Responses:
+//	  200: accountResponse
+//	  401: unauthenticated
+//	  422: validationFailed
+func (s *Server) setTimezone(w http.ResponseWriter, r *http.Request, who db.Authenticated) {
+	var req timezoneBody
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	account, err := db.SetTimezone(r.Context(), s.pool, who.AccountID, req.Timezone)
+	switch {
+	case errors.Is(err, db.ErrUnknownZone):
+		writeFieldErrors(w, map[string]string{"timezone": "is not a time zone this server knows"})
+		return
+	case s.failed(w, err):
+		return
+	}
+	writeJSON(w, http.StatusOK, toAccountResponse(account))
+}
+
+// swagger:route GET /api/v1/accounts/me/export accounts exportAccount
+//
+// # Export your data
+//
+// One JSON document with the account's own exercises, sessions, cycles,
+// planned sessions, repeats, runs with their sets and climbs, journal, goals,
+// time off and centres, as stored. It never holds another account's rows, a
+// password hash or a sign-in token. The version field is 1 and changes only
+// when a key is removed or changes meaning.
+//
+//	Security:
+//	  bearer:
+//	Produces:
+//	  - application/json
+//	Responses:
+//	  200: description: the export, sent as a file
+//	  401: unauthenticated
+func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request, who db.Authenticated) {
+	doc, err := db.Export(r.Context(), s.pool, who.AccountID)
+	if s.failed(w, err) {
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="passion-export.json"`)
+	writeJSON(w, http.StatusOK, doc)
+}

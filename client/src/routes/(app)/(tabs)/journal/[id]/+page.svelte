@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/Page.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { describe } from '$lib/api';
@@ -7,6 +8,7 @@
 	import { cameFrom, deleteEntry, pinEntry, type JournalEntry } from '$lib/journal';
 	import JournalWeek from '$lib/JournalWeek.svelte';
 	import Menu from '$lib/Menu.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import NavBar from '$lib/NavBar.svelte';
 
 	let { data } = $props();
@@ -43,7 +45,7 @@
 
 {#snippet actions(e: JournalEntry)}
 	<div class="flex shrink-0 gap-2">
-		<a href="/journal/{e.id}/edit{keep}" class="flex h-11 items-center rounded-full bg-well px-4 text-[15px] font-bold text-ink">Edit</a>
+		<Pill variant="well" href="/journal/{e.id}/edit{keep}">Edit</Pill>
 		<Menu
 			look="bg-well text-ink"
 			items={[
@@ -56,7 +58,7 @@
 
 <NavBar {back} />
 
-<div class="flex flex-col gap-3.5 px-4 pt-2 pb-6">
+<Page class="flex flex-col gap-3.5 pt-2">
 	<FormError message={error} />
 	<JournalWeek
 		date={entry.local_date}
@@ -67,4 +69,4 @@
 		{actions}
 		heading="h1"
 	/>
-</div>
+</Page>

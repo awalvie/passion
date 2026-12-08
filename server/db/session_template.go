@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"strings"
 	"time"
@@ -28,6 +29,28 @@ type SessionTemplateFields struct {
 // SessionBody is the jsonb body of a session template: its sections, in order.
 type SessionBody struct {
 	Sections []Section `json:"sections"`
+}
+
+// Exercises yields the path of every exercise the body names, in a step or in
+// a choice's options, with its library id.
+func (b SessionBody) Exercises() iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for i, s := range b.Sections {
+			for j, item := range s.Items {
+				path := fmt.Sprintf("sections[%d].items[%d]", i, j)
+				if item.Step != nil && !yield(path+".step.exercise", item.Step.Exercise) {
+					return
+				}
+				if item.Choice != nil {
+					for k, option := range item.Choice.Options {
+						if !yield(fmt.Sprintf("%s.choice.options[%d].exercise", path, k), option.Exercise) {
+							return
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 type Section struct {
@@ -196,18 +219,8 @@ func (e *UnknownExercisesError) Error() string {
 
 func checkExercises(ctx context.Context, pool *pgxpool.Pool, owner string, body SessionBody) error {
 	steps := map[string]string{}
-	for i, s := range body.Sections {
-		for j, item := range s.Items {
-			path := fmt.Sprintf("sections[%d].items[%d]", i, j)
-			if item.Step != nil {
-				steps[path+".step.exercise"] = item.Step.Exercise
-			}
-			if item.Choice != nil {
-				for k, option := range item.Choice.Options {
-					steps[fmt.Sprintf("%s.choice.options[%d].exercise", path, k)] = option.Exercise
-				}
-			}
-		}
+	for path, exercise := range body.Exercises() {
+		steps[path] = exercise
 	}
 	problems, err := missing(ctx, pool, "exercise", owner, steps, "is not in your library")
 	if err != nil {

@@ -152,6 +152,33 @@ type datedSetBody struct {
 	//
 	// example: ["fingers"]
 	Tags []string `json:"tags"`
+
+	// The step's test metric as the run held it, load or reps. Empty when the
+	// step was not a test.
+	//
+	// example: load
+	Test *string `json:"test"`
+
+	// The seconds the step planned for each hang. null when it planned none.
+	//
+	// example: 7
+	PlannedSeconds *int `json:"planned_seconds"`
+
+	// The reps the step planned in a set. null when it planned none.
+	//
+	// example: 2
+	PlannedReps *int `json:"planned_reps"`
+
+	// Your weight for this set's run in kg: the run's own, else the newest
+	// earlier finished run's. null when none was ever typed.
+	//
+	// example: 70.5
+	BodyweightKG *float64 `json:"bodyweight_kg"`
+
+	// The day that weight was typed.
+	//
+	// example: 2026-03-01
+	BodyweightDate *string `json:"bodyweight_date"`
 }
 
 // swagger:model datedSetListResponse
@@ -165,7 +192,7 @@ type datedSetListResponse struct {
 //
 // Every set in your finished runs from one day to another, both included,
 // by day, then by run, then by step and set, each with its step's name, kind
-// and tags.
+// and tags. Pass test=true for the sets of tests only.
 //
 //	Security:
 //	  bearer:
@@ -179,20 +206,34 @@ func (s *Server) listSets(w http.ResponseWriter, r *http.Request, who db.Authent
 		return
 	}
 
-	list, err := db.ListSets(r.Context(), s.pool, who.AccountID, from, to)
+	list, err := db.ListSets(r.Context(), s.pool, who.AccountID, from, to, r.URL.Query().Get("test") == "true")
 	if s.failed(w, err) {
 		return
 	}
 	out := datedSetListResponse{Sets: make([]datedSetBody, 0, len(list))}
 	for _, set := range list {
 		out.Sets = append(out.Sets, datedSetBody{
-			setBody:   toSetBody(set.Set),
-			Run:       set.Run,
-			LocalDate: set.LocalDate.Format(time.DateOnly),
-			Name:      set.Name,
-			Kind:      set.Kind,
-			Tags:      set.Tags,
+			setBody:        toSetBody(set.Set),
+			Run:            set.Run,
+			LocalDate:      set.LocalDate.Format(time.DateOnly),
+			Name:           set.Name,
+			Kind:           set.Kind,
+			Tags:           set.Tags,
+			Test:           set.Test,
+			PlannedSeconds: set.Planned,
+			PlannedReps:    set.PlannedReps,
+			BodyweightKG:   set.BodyweightKG,
+			BodyweightDate: dayText(set.BodyweightDate),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// dayText writes a day as YYYY-MM-DD, or null when there is none.
+func dayText(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	d := t.Format(time.DateOnly)
+	return &d
 }

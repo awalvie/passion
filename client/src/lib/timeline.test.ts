@@ -24,7 +24,8 @@ const hang: TimedStep = {
 	rep_rest_seconds: 3,
 	set_rest_seconds: 60,
 	prep_seconds: 5,
-	per_side: false,
+	sides: 'none',
+	side_switch_seconds: null,
 	ladder: null
 };
 
@@ -89,17 +90,76 @@ test('rows already logged stay as they are', () => {
 	expect(out[1]).toMatchObject({ reps: 3, rep_seconds: [3, 6, 9] });
 });
 
-test('per side does all reps on the left, then the right, as two blocks', () => {
-	const p = timeline({ ...hang, sets: 1, reps: 2, per_side: true, prep_seconds: 0 });
-	expect(p.map((x) => `${x.kind}${x.side}${x.block}`)).toStrictEqual([
-		'hangLeft0',
-		'restLeft0',
-		'hangLeft0',
-		'restLeft0',
-		'hangRight1',
-		'restRight1',
-		'hangRight1'
+const phaseList = (s: TimedStep) => timeline(s).map((p) => `${p.kind} ${p.side ?? '-'} b${p.block} s${p.set} r${p.rep} ${p.ms / 1000}`);
+
+test('sequential does all reps on the left, then the right, as two blocks, with the switch time between', () => {
+	const s: TimedStep = { ...hang, sets: 2, reps: 2, sides: 'sequential', side_switch_seconds: 12, set_rest_seconds: 60 };
+	expect(phaseList(s)).toStrictEqual([
+		'prep Left b0 s1 r1 5',
+		'hang Left b0 s1 r1 7',
+		'rest Left b0 s1 r1 3',
+		'hang Left b0 s1 r2 7',
+		'rest Left b0 s1 r2 12',
+		'hang Right b1 s1 r1 7',
+		'rest Right b1 s1 r1 3',
+		'hang Right b1 s1 r2 7',
+		'rest Right b1 s1 r2 60',
+		'hang Left b2 s2 r1 7',
+		'rest Left b2 s2 r1 3',
+		'hang Left b2 s2 r2 7',
+		'rest Left b2 s2 r2 12',
+		'hang Right b3 s2 r1 7',
+		'rest Right b3 s2 r1 3',
+		'hang Right b3 s2 r2 7'
 	]);
+});
+
+test('a sequential switch with no time of its own uses the rep rest', () => {
+	const s: TimedStep = { ...hang, sets: 1, reps: 1, sides: 'sequential', prep_seconds: 0 };
+	expect(phaseList(s)).toStrictEqual(['hang Left b0 s1 r1 7', 'rest Left b0 s1 r1 3', 'hang Right b1 s1 r1 7']);
+});
+
+test('alternate does a Left rep, then a Right rep, with a short prep for the second arm', () => {
+	const s: TimedStep = { ...hang, sets: 2, reps: 2, sides: 'alternate', rep_rest_seconds: 20, set_rest_seconds: 60 };
+	expect(phaseList(s)).toStrictEqual([
+		'prep Left b0 s1 r1 5',
+		'hang Left b0 s1 r1 7',
+		'prep Right b1 s1 r1 3',
+		'hang Right b1 s1 r1 7',
+		'rest Right b1 s1 r1 20',
+		'hang Left b0 s1 r2 7',
+		'prep Right b1 s1 r2 3',
+		'hang Right b1 s1 r2 7',
+		'rest Right b1 s1 r2 60',
+		'hang Left b2 s2 r1 7',
+		'prep Right b3 s2 r1 3',
+		'hang Right b3 s2 r1 7',
+		'rest Right b3 s2 r1 20',
+		'hang Left b2 s2 r2 7',
+		'prep Right b3 s2 r2 3',
+		'hang Right b3 s2 r2 7'
+	]);
+});
+
+test('an alternate switch time sits before that prep', () => {
+	const s: TimedStep = { ...hang, sets: 1, reps: 1, sides: 'alternate', side_switch_seconds: 4, prep_seconds: 0 };
+	expect(phaseList(s)).toStrictEqual(['hang Left b0 s1 r1 7', 'rest Left b0 s1 r1 4', 'prep Right b1 s1 r1 3', 'hang Right b1 s1 r1 7']);
+});
+
+test('alternate logs a Left and a Right row for each set', () => {
+	const s: TimedStep = { ...hang, sets: 1, reps: 2, sides: 'alternate' };
+	const p = timeline(s);
+	expect(rows(p, 10 ** 9, {})).toStrictEqual([2, 2]);
+	expect(timedRows(s, p, [2, 2], [], null)).toHaveLength(2);
+});
+
+test('end set on an alternate set cuts both arms', () => {
+	const s: TimedStep = { ...hang, sets: 1, reps: 3, sides: 'alternate', prep_seconds: 0 };
+	const p = timeline(s);
+	const c: Clock = { startedAt: 0, pausedAt: null, pausedMs: 0, skipMs: 0 };
+	const now = 7000 + 3000 + 7000 + 3000 + 7000 + 3000 + 2000;
+	const { short } = endSet(p, c, now, {});
+	expect(short).toStrictEqual({ 0: 2, 1: 1 });
 });
 
 test('a phase with no time is left out', () => {
@@ -179,4 +239,12 @@ test('away from the timer, the clock holds at the next hang, and coming back run
 	const start = comeBack(hang, p, c, 100_000, 2000);
 	expect(elapsed(start.clock, 100_000)).toBe(0);
 	expect(start.prep).toBeUndefined();
+});
+
+test('a split load logs Left blocks with one weight and Right blocks with the other', () => {
+	const s: TimedStep = { ...hang, sets: 2, reps: 1, sides: 'sequential' };
+	const p = timeline(s);
+	const out = timedRows(s, p, [1, 1, 1, 1], [], 5, 7.5);
+	expect(out.map((r) => r.weight_kg)).toStrictEqual([5, 7.5, 5, 7.5]);
+	expect(timedRows(s, p, [1, 1], [], 5).map((r) => r.weight_kg)).toStrictEqual([5, 5]);
 });

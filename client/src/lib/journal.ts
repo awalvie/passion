@@ -1,3 +1,4 @@
+import { confirmSheet } from './confirm.svelte';
 import { request } from './api';
 import { notice } from './notice.svelte';
 import type { RunSummary } from './run';
@@ -44,7 +45,7 @@ export async function pinEntry(entry: JournalEntry, on: boolean): Promise<Journa
 
 // deleteEntry asks first, and says whether the entry went.
 export async function deleteEntry(entry: JournalEntry): Promise<boolean> {
-	if (!confirm(entry.pinned_at ? 'Delete this entry? It also leaves Today.' : 'Delete this entry?')) return false;
+	if (!(await confirmSheet({ title: 'Delete this entry?', text: entry.pinned_at ? 'It also leaves Today.' : undefined, ok: 'Delete', danger: true }))) return false;
 	await request('DELETE', `/api/v1/journal/${entry.id}`);
 	notice.text = 'Entry deleted';
 	return true;

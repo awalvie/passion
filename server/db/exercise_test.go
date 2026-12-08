@@ -54,7 +54,7 @@ func TestCreateExercise(t *testing.T) {
 		Sets:           ptr(4),
 		RepSeconds:     ptr(7),
 		RepRestSeconds: ptr(0),
-		PerSide:        true,
+		Sides:          "sequential",
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -75,7 +75,7 @@ func TestCreateExercise(t *testing.T) {
 	if created.Reps != nil {
 		t.Fatalf("reps %v, want not set", *created.Reps)
 	}
-	if !created.PerSide {
+	if created.Sides != "sequential" {
 		t.Fatal("per side is false, want true")
 	}
 	if created.Tags == nil || len(created.Tags) != 0 {
@@ -163,12 +163,12 @@ func TestUpdateExercise(t *testing.T) {
 	bobs := mustInsertExercise(t, pool, bob, "", "Bob's Squat")
 
 	fields := db.ExerciseFields{
-		Name:    "Bench Press",
-		Kind:    "reps_and_sets",
-		Sets:    ptr(5),
-		Reps:    ptr(5),
-		Tags:    []string{"strength"},
-		PerSide: true,
+		Name:  "Bench Press",
+		Kind:  "reps_and_sets",
+		Sets:  ptr(5),
+		Reps:  ptr(5),
+		Tags:  []string{"strength"},
+		Sides: "sequential",
 	}
 
 	got, err := db.UpdateExercise(ctx, pool, ada, own, fields)
@@ -178,7 +178,7 @@ func TestUpdateExercise(t *testing.T) {
 	if got.Kind != "reps_and_sets" || got.Sets == nil || *got.Sets != 5 {
 		t.Fatalf("kind %q, sets %v, want reps_and_sets and 5", got.Kind, got.Sets)
 	}
-	if !got.PerSide {
+	if got.Sides != "sequential" {
 		t.Fatal("per side is false, want true")
 	}
 	if len(got.Tags) != 1 || got.Tags[0] != "strength" {
@@ -329,4 +329,56 @@ func TestExerciseFileIDs(t *testing.T) {
 			t.Fatalf("got %v, want the owner file id index to refuse it", err)
 		}
 	})
+}
+
+func TestCleanSides(t *testing.T) {
+	f := db.ExerciseFields{Name: "Hang", Kind: "timed_reps"}
+	got, problems := f.Clean()
+	if len(problems) > 0 || got.Sides != "none" {
+		t.Fatalf("sides %q, problems %v, want none and no problems", got.Sides, problems)
+	}
+	f.Sides = "alternate"
+	if _, problems := f.Clean(); len(problems) > 0 {
+		t.Fatalf("alternate refused: %v", problems)
+	}
+	f.Sides = "both"
+	if _, problems := f.Clean(); problems["sides"] == "" {
+		t.Fatalf("both accepted")
+	}
+}
+
+func TestCleanTargetPct(t *testing.T) {
+	for _, tc := range []struct {
+		kind string
+		pct  int
+		ok   bool
+	}{{"timed_reps", 1, true}, {"timed_reps", 150, true}, {"timed_reps", 0, false}, {"timed_reps", 151, false}, {"reps_and_sets", 80, false}} {
+		_, bad := db.ExerciseFields{Name: "Hang", Kind: tc.kind, TargetPct: ptr(tc.pct)}.Clean()
+		if (bad["target_pct"] == "") != tc.ok {
+			t.Errorf("%s %d: problems %v, ok want %v", tc.kind, tc.pct, bad, tc.ok)
+		}
+	}
+}
+
+func TestTargetPctRoundTrips(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+
+	created, err := db.CreateExercise(ctx, pool, ada, db.ExerciseFields{Name: "Hang", Kind: "timed_reps", Sides: "none", TargetPct: ptr(85)})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := db.GetExercise(ctx, pool, ada, created.ID)
+	if err != nil || got.TargetPct == nil || *got.TargetPct != 85 {
+		t.Fatalf("get: %v, %v, want 85", got.TargetPct, err)
+	}
+	updated, err := db.UpdateExercise(ctx, pool, ada, created.ID, db.ExerciseFields{Name: "Hang", Kind: "timed_reps", Sides: "none", TargetPct: ptr(70)})
+	if err != nil || updated.TargetPct == nil || *updated.TargetPct != 70 {
+		t.Fatalf("update: %v, %v, want 70", updated.TargetPct, err)
+	}
+	cleared, err := db.UpdateExercise(ctx, pool, ada, created.ID, db.ExerciseFields{Name: "Hang", Kind: "timed_reps", Sides: "none"})
+	if err != nil || cleared.TargetPct != nil {
+		t.Fatalf("clear: %v, %v, want none", cleared.TargetPct, err)
+	}
 }

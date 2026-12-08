@@ -3,7 +3,7 @@
 	import { describe, request } from './api';
 	import DateField from './DateField.svelte';
 	import FormBar from './FormBar.svelte';
-	import { haptic } from './haptics';
+	import Pill from './Pill.svelte';
 	import Icon from './Icon.svelte';
 	import { newId } from './id';
 	import type { JournalEntry } from './journal';
@@ -117,18 +117,16 @@
 		<div class="flex items-center justify-between gap-2 px-[18px] pb-[18px]">
 			<DateField bind:value={date} label="Date" max={today} {today} pill />
 			{#if !entry}
-				<button
-					type="button"
+				<Pill
+					variant="well"
+					haptic
 					aria-pressed={pin}
 					aria-describedby="pin-note"
 					onclick={() => (pin = !pin)}
-					use:haptic
-					class="flex h-11 items-center gap-2 rounded-full bg-well px-4 text-[15px] font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink {pin
-						? 'ring-2 ring-ink ring-inset'
-						: ''}"
+					class="gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink {pin ? 'ring-2 ring-ink ring-inset' : ''}"
 				>
 					<Icon name="pin" size="1rem" />{pin ? 'Pinned' : 'Pin'}
-				</button>
+				</Pill>
 			{/if}
 		</div>
 	</div>

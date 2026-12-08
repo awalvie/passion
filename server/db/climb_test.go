@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,6 +288,18 @@ func TestCleanClimbFields(t *testing.T) {
 			db.ClimbFields{Step: s1, Discipline: "boulder", Setting: "indoor", Board: ptr("moon"), Angle: ptr(91)},
 			[]string{"angle"},
 		},
+		"a label": {
+			db.ClimbFields{Step: s1, Discipline: "boulder", Setting: "indoor", Label: ptr("green, door wall")},
+			nil,
+		},
+		"a label of 41 characters": {
+			db.ClimbFields{Step: s1, Discipline: "boulder", Setting: "indoor", Label: ptr(strings.Repeat("é", 41))},
+			[]string{"label"},
+		},
+		"a label of 40 characters": {
+			db.ClimbFields{Step: s1, Discipline: "boulder", Setting: "indoor", Label: ptr(strings.Repeat("é", 40))},
+			nil,
+		},
 		"every bad value": {
 			db.ClimbFields{Step: "nope", Position: -1, Discipline: "ice", Setting: "space", RopeStyle: ptr("solo"),
 				Goes: []string{db.GoAttempt, "fall"}, Seconds: ptr(-1), Stars: ptr(4)},
@@ -299,5 +312,30 @@ func TestCleanClimbFields(t *testing.T) {
 				t.Fatalf("problems %v, want %v", problems, c.want)
 			}
 		})
+	}
+}
+
+func TestClimbLabelRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	ada := newAccount(t, pool, "ada@example.com")
+	run := runWith(t, ctx, pool, ada, kinded(runStep(s1, e1, "Bouldering"), "climbing"))
+
+	f := boulder(s1, "6c")
+	f.Goes, f.Label, f.Stars = []string{db.GoSend}, ptr("  green, door wall "), ptr(2)
+	got, err := db.PutClimb(ctx, pool, ada, run.ID, k1, climb(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Label == nil || *got.Label != "green, door wall" || got.Stars == nil || *got.Stars != 2 {
+		t.Fatalf("climb %+v, want the trimmed label and the stars", got)
+	}
+
+	f.Label, f.Stars = ptr("   "), nil
+	if got, err = db.PutClimb(ctx, pool, ada, run.ID, k1, climb(t, f)); err != nil {
+		t.Fatal(err)
+	}
+	if got.Label != nil || got.Stars != nil {
+		t.Fatalf("climb %+v, want a blank label and no stars cleared", got)
 	}
 }

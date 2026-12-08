@@ -128,6 +128,13 @@ type notFoundWrapper struct {
 	Body errorBody
 }
 
+// The run changed on another device since this copy was read.
+// swagger:response conflict
+type conflictWrapper struct {
+	// in:body
+	Body errorBody
+}
+
 // The body of a new or replaced exercise.
 // swagger:parameters createExercise updateExercise
 type exerciseBodyParams struct {
@@ -269,7 +276,7 @@ type centreParams struct {
 	Body centreRequest `json:"body"`
 }
 
-// swagger:parameters listScheduledSessions listSets
+// swagger:parameters listScheduledSessions
 type scheduleRangeParams struct {
 	// The first day, written YYYY-MM-DD.
 	//
@@ -282,6 +289,26 @@ type scheduleRangeParams struct {
 	// in: query
 	// required: true
 	To string `json:"to"`
+}
+
+// swagger:parameters listSets
+type listSetsParams struct {
+	// The first day, written YYYY-MM-DD.
+	//
+	// in: query
+	// required: true
+	From string `json:"from"`
+
+	// The last day, included.
+	//
+	// in: query
+	// required: true
+	To string `json:"to"`
+
+	// Pass true to list only the sets of tests.
+	//
+	// in: query
+	Test bool `json:"test"`
 }
 
 // swagger:parameters scheduleSession

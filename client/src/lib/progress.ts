@@ -4,7 +4,7 @@ import { boards, disciplines, settings, type Climb, type HistorySession, type Lo
 import { plural } from './text';
 
 export type DatedClimb = Climb & { run: string; local_date: string };
-export type DatedSet = LoggedSet & { run: string; local_date: string; name: string; kind: string; tags: string[] };
+export type DatedSet = LoggedSet & { run: string; local_date: string; name: string; kind: string; tags: string[]; test?: string | null };
 
 // A span of days a chart covers: the last ten weeks, a cycle, or any two days.
 export type Span = { key: string; from: string; to: string; cycle: { id: string; name: string } | null };
@@ -225,19 +225,19 @@ export function perBucket<T extends DatedClimb>(climbs: T[], bs: Bucket[], figur
 	});
 }
 
-// tries is how many times a climb was tried. Every go counts as a climb in
+// tries is how many times a climb was tried. Every try counts as a climb in
 // the totals. A climb saved before goes were kept may hold none, and still
 // counts once.
 export const tries = (c: Pick<Climb, 'goes'>) => Math.max(1, c.goes.length);
 export const totalTries = (climbs: Pick<Climb, 'goes'>[]) => climbs.reduce((n, c) => n + tries(c), 0);
 
-// climbTally names every go, and the climbs apart when some took more than one.
+// climbTally names every try, and the climbs apart when some took more than one.
 export function climbTally(climbs: Pick<Climb, 'goes'>[]): string {
 	const n = totalTries(climbs);
 	return `${plural(n, 'climb')}${n > climbs.length ? `, ${climbs.length} unique` : ''}`;
 }
 
-// climbCount is every go, or with unique each climb once.
+// climbCount is every try, or with unique each climb once.
 export const climbCount = (climbs: Pick<Climb, 'goes'>[], unique: boolean) => (unique ? climbs.length : totalTries(climbs));
 
 // counts is the number of climbs in each bucket, boulders and routes apart.
@@ -247,6 +247,100 @@ export function counts(climbs: DatedClimb[], bs: Bucket[], unique = false): { bo
 		const boulders = climbCount(mine.filter(isBoulder), unique);
 		return { boulders, routes: climbCount(mine, unique) - boulders };
 	});
+}
+
+// The try a climb was first sent on, 1 for a flash, or null when it was not sent.
+const sendTry = (c: Pick<Climb, 'goes' | 'sent'>) => (c.sent && c.goes.includes('send') ? c.goes.indexOf('send') + 1 : null);
+
+const average = (xs: number[]) => (xs.length ? tenth(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+
+type Sized = { climbs: number; tries: number };
+type PerSession = { sessions: number; all: Sized | null; boulders: Sized | null; routes: Sized | null };
+
+// Boulders and routes are each averaged over the sessions that had them.
+export function perSession(climbs: DatedClimb[]): PerSession {
+	const of = (cs: DatedClimb[]): Sized | null => {
+		const n = new Set(cs.map((c) => c.run)).size;
+		return n ? { climbs: tenth(cs.length / n), tries: tenth(totalTries(cs) / n) } : null;
+	};
+	return {
+		sessions: new Set(climbs.map((c) => c.run)).size,
+		all: of(climbs),
+		boulders: of(climbs.filter(isBoulder)),
+		routes: of(climbs.filter((c) => !isBoulder(c)))
+	};
+}
+
+type PerClimb = { climbs: number; sent: number; tries: number; toSend: number | null };
+
+// A climb counts once, however many times it was sent.
+export function perClimb(climbs: Climb[]): PerClimb | null {
+	if (!climbs.length) return null;
+	const sends = climbs.flatMap((c) => sendTry(c) ?? []);
+	return { climbs: climbs.length, sent: sends.length, tries: tenth(totalTries(climbs) / climbs.length), toSend: average(sends) };
+}
+
+// Whole percents: first, second, third and fourth or later try.
+export function sendsByTry(climbs: Climb[]): { sent: number; shares: number[] } | null {
+	const sends = climbs.flatMap((c) => sendTry(c) ?? []);
+	if (!sends.length) return null;
+	const share = (test: (n: number) => boolean) => Math.round((sends.filter(test).length / sends.length) * 100);
+	return { sent: sends.length, shares: [share((n) => n === 1), share((n) => n === 2), share((n) => n === 3), share((n) => n >= 4)] };
+}
+
+// A grade with fewer climbs than this is too thin to say where sending stops.
+export const fewClimbs = 5;
+
+type GradeRow = { grade: string; tried: number; sent: number; rate: number; toSend: number | null; few: boolean };
+
+export function gradeRows(climbs: Climb[], scale: Scale): GradeRow[] {
+	return scale.grades
+		.map((grade, i) => {
+			const mine = climbs.filter((c) => rank(c, scale) === i);
+			const sends = mine.flatMap((c) => sendTry(c) ?? []);
+			return { grade, tried: mine.length, sent: sends.length, rate: Math.round((sends.length / (mine.length || 1)) * 100), toSend: average(sends), few: mine.length < fewClimbs };
+		})
+		.filter((r) => r.tried)
+		.reverse();
+}
+
+// The easiest grade with enough climbs where under half were sent.
+export const limitGrade = (rows: GradeRow[]): string | null => rows.findLast((r) => !r.few && r.sent * 2 < r.tried)?.grade ?? null;
+
+// Days before the first session and after today are no rest; a bucket wholly
+// outside them is null.
+export function restDays(dates: string[], bs: Bucket[], today: string, first: string): (number | null)[] {
+	const trained = new Set(dates);
+	return bs.map((b) => {
+		const from = b.from < first ? first : b.from;
+		const to = b.to > today ? today : b.to;
+		if (from > to) return null;
+		let best = 0;
+		let run = 0;
+		for (let d = from; d <= to; d = addDays(d, 1)) {
+			run = trained.has(d) ? 0 : run + 1;
+			best = Math.max(best, run);
+		}
+		return best;
+	});
+}
+
+// A week with no climbing session has 0 climbs a session, and the figure for
+// four weeks is over their pooled climbs.
+export function sessionTrends(runs: RunSummary[], climbs: DatedClimb[], weeks: Bucket[], first: string): Record<'sessions' | 'perSession', Trend> {
+	const full = first <= weeks[0].from;
+	const inWeek = <T extends { local_date: string }>(xs: T[], i: number, n = 1) => xs.filter((x) => weeks[i].from <= x.local_date && x.local_date <= weeks[i + n - 1].to);
+	const weekly = (xs: (number | null)[]) => xs.map((v, i) => (weeks[i].to < first ? null : (v ?? 0)));
+	const per = (i: number, n: number) => perSession(inWeek(climbs, i, n)).all?.climbs ?? null;
+	const sessions = weeks.map((_, i) => inWeek(runs, i).length);
+	return {
+		sessions: {
+			now: tenth(sessions.slice(4).reduce((a, b) => a + b, 0) / 4),
+			then: full ? tenth(sessions.slice(0, 4).reduce((a, b) => a + b, 0) / 4) : null,
+			weeks: weekly(sessions)
+		},
+		perSession: { now: per(4, 4), then: full ? per(0, 4) : null, weeks: weekly(weeks.map((_, i) => per(i, 1))) }
+	};
 }
 
 // gradeScale is the scale most of these climbs were graded in.
@@ -270,25 +364,6 @@ function hardest(climbs: Climb[], scale: Scale): number | null {
 // grades is the hardest send in each bucket.
 export function grades(climbs: DatedClimb[], bs: Bucket[], scale: Scale): (number | null)[] {
 	return bs.map((b) => hardest(climbs.filter((c) => within(b, c.local_date)), scale));
-}
-
-export type Step = { grade: string; tried: number; sent: number; flash: number };
-
-// pyramid is the climbs tried at each grade, how many were sent and how many
-// of those flashed. It runs from the easiest grade with any of by to the
-// hardest, the grades between kept so gaps show.
-export function pyramid(climbs: Climb[], scale: Scale, by: 'sent' | 'tried' = 'sent'): Step[] {
-	const rows = scale.grades.map((grade) => ({ grade, tried: 0, sent: 0, flash: 0 }));
-	for (const c of climbs) {
-		const i = rank(c, scale);
-		if (i < 0) continue;
-		rows[i].tried++;
-		if (!c.sent) continue;
-		rows[i].sent++;
-		if (c.goes[0] === 'send') rows[i].flash++;
-	}
-	const lo = rows.findIndex((r) => r[by]);
-	return lo < 0 ? [] : rows.slice(lo, rows.findLastIndex((r) => r[by]) + 1);
 }
 
 // An exercise's history charts one measure: the added weight where any set
@@ -387,9 +462,9 @@ export function headline(sessions: HistorySession[], m: Measure, scale: Scale | 
 }
 
 // Warm-ups, cool-downs and mobility hold no load worth following, and an open
-// step logs its elapsed time as a set.
+// step logs its elapsed time as a set. A test shows only in the Tests card.
 const unloaded = ['warmup', 'cooldown', 'mobility'];
-export const loaded = (s: DatedSet) => s.kind !== 'open' && !s.tags.some((t) => unloaded.includes(t));
+export const loaded = (s: DatedSet) => s.kind !== 'open' && !s.test && !s.tags.some((t) => unloaded.includes(t));
 
 export type Lift = {
 	exercise: string;
@@ -450,7 +525,7 @@ export function workText(x: SetFields): string {
 	return s >= 60 ? `${clock(s)} min` : `${s} s`;
 }
 
-export type SetLine = { from: number; to: number; work: string; load: string };
+type SetLine = { from: number; to: number; work: string; load: string };
 
 // setLines are a session's done sets in order, as History's session view
 // numbers them, with alike sets in a row on one line. A side's pair is one

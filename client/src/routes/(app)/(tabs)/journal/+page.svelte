@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/Page.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { describe } from '$lib/api';
@@ -10,6 +11,7 @@
 	import FilterLine from '$lib/FilterLine.svelte';
 	import FormError from '$lib/FormError.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import JournalWeek from '$lib/JournalWeek.svelte';
 	import {
 		deleteEntry,
@@ -121,12 +123,7 @@
 
 {#snippet entryActions(e: JournalEntry)}
 	<div class="flex shrink-0 gap-2">
-		<a
-			href={pane('edit', e.id)}
-			data-sveltekit-replacestate
-			data-sveltekit-noscroll
-			class="flex h-11 items-center rounded-full bg-well px-4 text-[15px] font-bold text-ink">Edit</a
-		>
+		<Pill variant="well" href={pane('edit', e.id)} data-sveltekit-replacestate data-sveltekit-noscroll>Edit</Pill>
 		<Menu
 			look="bg-well text-ink"
 			items={[
@@ -141,19 +138,18 @@
 	<span class="shrink-0 text-ink-3 {cls}"><Icon name="chevron-right" size="18px" stroke={2.4} /></span>
 {/snippet}
 
-<div class="lg:mx-auto lg:grid lg:max-w-[1280px] lg:grid-cols-[420px_minmax(0,1fr)]">
-	<div class="{forming ? 'hidden lg:flex' : 'flex'} flex-col gap-3.5 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-6 lg:px-6 lg:pt-3">
+<Page flush class="lg:grid lg:grid-cols-[420px_minmax(0,1fr)]">
+	<div class="{forming ? 'hidden lg:flex' : 'flex'} flex-col gap-3.5 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:px-6 lg:pt-3">
 		<header class="flex items-start justify-between gap-3">
 			<h1 class="page-title px-1">Journal</h1>
 			{#if total}
-				<a
+				<Pill
 					href={wide.current ? pane('new') : '/journal/new'}
 					data-sveltekit-replacestate={wide.current ? '' : undefined}
 					data-sveltekit-noscroll={wide.current ? '' : undefined}
-					class="flex h-11 items-center gap-2 rounded-full bg-surface pr-5 pl-4 text-[15px] font-bold text-ink shadow-card-sm"
 				>
 					<Icon name="plus" size="1.25rem" />New entry
-				</a>
+				</Pill>
 			{/if}
 		</header>
 
@@ -268,7 +264,7 @@
 			{/if}
 		</div>
 	</div>
-</div>
+</Page>
 
 <style>
 	/* The open entry's row, drawn as a well that reaches past the card's

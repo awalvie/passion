@@ -26,6 +26,8 @@ export function clearRunStorage() {
 	for (const k of Object.keys(localStorage)) {
 		if (k.startsWith(timerPrefix) || k.startsWith(pendingPrefix)) localStorage.removeItem(k);
 	}
+	localStorage.removeItem('passion-templates');
+	localStorage.removeItem('passion-zone');
 }
 
 // A journal entry typed and not saved is kept under this, followed by the

@@ -5,6 +5,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import LibraryExercises from '$lib/LibraryExercises.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Page from '$lib/Page.svelte';
 	import LibrarySessions from '$lib/LibrarySessions.svelte';
 	import { under } from '$lib/tabs';
 
@@ -65,9 +66,10 @@
 	<Segmented label="Library" items={parts.map((p) => ({ ...p, on: page.url.pathname.startsWith(p.href) }))} />
 {/snippet}
 
+<Page flush>
 {#if wide.current && part}
-	<div class="mx-auto grid max-w-[1280px] grid-cols-[420px_minmax(0,1fr)]">
-		<div class="flex flex-col gap-3.5 px-6 pt-3 pb-6">
+	<div class="grid grid-cols-[420px_minmax(0,1fr)]">
+		<div class="flex flex-col gap-3.5 px-6 pt-3">
 			{@render header(part)}
 			{@render segmented()}
 			<!-- A row only swaps the pane, so it neither adds to Back nor scrolls. -->
@@ -102,3 +104,4 @@
 		</main>
 	</div>
 {/if}
+</Page>

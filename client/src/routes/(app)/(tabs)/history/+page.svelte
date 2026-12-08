@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/Page.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -14,6 +15,7 @@
 	import FormBar from '$lib/FormBar.svelte';
 	import FormError from '$lib/FormError.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import { counts, gradeScale, grades, hours, isBoulder, loaded, progressFrom, topSend, totalTries, type DatedClimb, type DatedSet } from '$lib/progress';
 	import Tabs from '$lib/Tabs.svelte';
 	import { urlFilters } from '$lib/filters.svelte';
@@ -185,12 +187,12 @@
 		<!-- Beside the list a tile has no room for its label and a chevron. -->
 		<span class="text-ink-3 lg:hidden"><Icon name="chevron-right" size="14px" stroke={2.6} /></span>
 	</span>
-	<span class="mt-1 digits text-[22px] leading-none">{value}</span>
+	<span class="mt-1 truncate figure">{value}</span>
 	<span class="mt-0.5 text-xs font-semibold text-ink-2">{note}</span>
 {/snippet}
 
-<div class="lg:mx-auto lg:grid lg:max-w-[1280px] lg:grid-cols-[420px_minmax(0,1fr)]">
-	<div class="{journaling ? 'hidden lg:flex' : 'flex'} flex-col gap-3.5 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-6 lg:px-6 lg:pt-3">
+<Page flush class="lg:grid lg:grid-cols-[420px_minmax(0,1fr)]">
+	<div class="{journaling ? 'hidden lg:flex' : 'flex'} flex-col gap-3.5 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:px-6 lg:pt-3">
 		<h1 class="page-title px-1">History</h1>
 
 		{#if data.runs.length}
@@ -278,20 +280,21 @@
 			{#if exerciseId && exercise?.id === exerciseId}
 				{@const progress = progressFrom(page.url.searchParams.get('from'))}
 				<div class="flex">
-					<a
+					<Pill
 						href={progress ?? `/history?open=${openId}`}
 						data-sveltekit-replacestate={progress ? 'false' : undefined}
 						data-sveltekit-noscroll={progress ? 'false' : undefined}
-						class="inline-flex h-11 items-center gap-0.5 rounded-full bg-surface pr-4 pl-2.5 text-[15px] font-bold text-ink shadow-card-sm"
+						class="gap-0.5"
 					>
-						<Icon name="chevron-left" size="1.25rem" stroke={2.4} />{progress ? 'Progress' : 'Session'}
-					</a>
+						{#snippet icon()}<Icon name="chevron-left" size="1.25rem" stroke={2.4} />{/snippet}
+						{progress ? 'Progress' : 'Session'}
+					</Pill>
 				</div>
 				<header class="px-1">
 					<h2 class="page-title text-balance">{exercise.name}</h2>
 					<p class="mt-2 text-[15px] font-semibold text-ink-2">{plural(exercise.sessions.length, 'session')}</p>
 				</header>
-				<ExerciseHistory sessions={exercise.sessions} scales={exercise.scales} sides={exercise.perSide ? 2 : 1} href={(s) => `/history?open=${s.run}`} />
+				<ExerciseHistory sessions={exercise.sessions} scales={exercise.scales} sides={exercise.sides} test={exercise.test} href={(s) => `/history?open=${s.run}`} />
 			{:else if journaling}
 				{#if openRun.run?.id === openId}
 					<SessionJournalForm
@@ -319,19 +322,14 @@
 						exerciseHref={(s) => `/history?open=${run.id}&exercise=${s.exercise}&name=${encodeURIComponent(s.name)}`}
 					>
 						{#snippet actions()}
-							<a
-								href="/run/{run.id}"
-								data-sveltekit-replacestate="false"
-								data-sveltekit-noscroll="false"
-								class="flex h-11 shrink-0 items-center rounded-full bg-surface px-4 text-[15px] font-bold text-ink shadow-card-sm">Edit</a
-							>
+							<Pill href="/run/{run.id}" class="shrink-0" data-sveltekit-replacestate="false" data-sveltekit-noscroll="false">Edit</Pill>
 						{/snippet}
 					</RunView>
 				</div>
 			{/if}
 		</div>
 	</div>
-</div>
+</Page>
 
 <style>
 	/* The open session's row, drawn as a well that reaches past the card's

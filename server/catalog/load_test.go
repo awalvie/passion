@@ -108,14 +108,14 @@ func TestLoad(t *testing.T) {
 	if result.Exercises.Written != 1 || len(warnings) != 0 {
 		t.Fatalf("wrote %d with warnings %q", result.Exercises.Written, warnings)
 	}
-	var perSide bool
+	var sides string
 	var ladder []int
 	var reps *int
-	if err := pool.QueryRow(ctx, `SELECT per_side, ladder, reps FROM exercise WHERE file_id = $1`, hangID).Scan(&perSide, &ladder, &reps); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT sides, ladder, reps FROM exercise WHERE file_id = $1`, hangID).Scan(&sides, &ladder, &reps); err != nil {
 		t.Fatal(err)
 	}
-	if !perSide || !slices.Equal(ladder, []int{3, 6, 9}) || reps == nil || *reps != 3 {
-		t.Fatalf("per side %v, ladder %v, reps %v", perSide, ladder, reps)
+	if sides != "sequential" || !slices.Equal(ladder, []int{3, 6, 9}) || reps == nil || *reps != 3 {
+		t.Fatalf("sides %q, ladder %v, reps %v", sides, ladder, reps)
 	}
 
 	// A second start finds the row it wrote unchanged.

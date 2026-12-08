@@ -2,13 +2,15 @@
 	import { fly } from 'svelte/transition';
 
 	// A short note above the tab bar, with one action. It closes by itself
-	// after duration milliseconds.
+	// after duration milliseconds. top puts it under the header instead, for a
+	// page whose controls fill the bottom.
 	let {
 		message = $bindable(''),
 		action,
 		onaction,
-		duration = 6000
-	}: { message?: string; action?: string; onaction?: () => void; duration?: number } = $props();
+		duration = 6000,
+		top = false
+	}: { message?: string; action?: string; onaction?: () => void; duration?: number; top?: boolean } = $props();
 
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// The note keeps its words while it slides away.
@@ -42,7 +44,7 @@
 
 {#if message}
 	<div
-		class="fixed inset-x-0 bottom-[var(--above-bar)] z-40 mx-auto flex min-h-14 w-[calc(100%-2rem)] max-w-[398px] touch-none items-center gap-3 rounded-full bg-hero py-2 pr-2 pl-5 text-on-hero shadow-card"
+		class="fixed inset-x-0 {top ? 'top-[calc(3.75rem+env(safe-area-inset-top))]' : 'bottom-[var(--above-bar)]'} z-40 mx-auto flex min-h-14 w-[calc(100%-2rem)] max-w-[398px] touch-none items-center gap-3 rounded-full bg-hero py-2 pr-2 pl-5 text-on-hero shadow-card"
 		role="status"
 		style:translate={drag ? `0 ${drag}px` : undefined}
 		onpointerdown={grab}
@@ -51,13 +53,13 @@
 		}}
 		onpointerup={release}
 		onpointercancel={() => (drag = null)}
-		transition:fly={{ y: still ? 0 : 24, duration: 200 }}
+		transition:fly={{ y: still ? 0 : top ? -24 : 24, duration: 200 }}
 	>
 		<span class="min-w-0 flex-1 truncate text-[15px] font-bold">{text}</span>
 		{#if action}
 			<button
 				type="button"
-				class="h-11 shrink-0 rounded-full bg-tint px-4 text-[15px] font-bold text-on-tint"
+				class="h-11 shrink-0 rounded-full bg-on-hero/15 px-4 text-[15px] font-bold text-on-hero"
 				onclick={() => {
 					message = '';
 					onaction?.();

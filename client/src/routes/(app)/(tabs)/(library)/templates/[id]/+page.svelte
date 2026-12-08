@@ -1,9 +1,11 @@
 <script lang="ts">
+import { confirmSheet } from '$lib/confirm.svelte';
 	import { goto } from '$app/navigation';
 	import { describe, request } from '$lib/api';
 	import Button from '$lib/Button.svelte';
 	import { saveCentre, type Centre } from '$lib/centres';
-	import { haptic } from '$lib/haptics';
+	import Pill from '$lib/Pill.svelte';
+	import Empty from '$lib/Empty.svelte';
 	import FormError from '$lib/FormError.svelte';
 	import HeroCard from '$lib/HeroCard.svelte';
 	import Icon from '$lib/Icon.svelte';
@@ -75,7 +77,7 @@
 
 	async function retire() {
 		if (doing) return;
-		if (!confirm(`Retire “${t.name}”? It leaves your list of sessions.`)) return;
+		if (!(await confirmSheet({ title: `Retire “${t.name}”?`, text: 'It leaves your list of sessions.', ok: 'Retire', danger: true }))) return;
 		error = '';
 		doing = 'retire';
 		try {
@@ -279,14 +281,14 @@
 				<p class="px-1 text-xs font-semibold text-ink-2">{locked}</p>
 			{/if}
 			{#if t.notes}
-				<Notes text={t.notes} class="rounded-[18px] bg-well px-4 py-3.5 text-[15px] font-semibold dark:bg-surface" />
+				<Notes text={t.notes} class="rounded-[18px] bg-well-ground px-4 py-3.5 text-[15px] font-semibold " />
 			{/if}
 
 			{#if needs.length}
 				<Section title="You need">
 					<ul class="flex flex-wrap gap-1.5">
 						{#each needs as n (n)}
-							<li class="flex h-8 items-center rounded-full bg-well px-3 text-sm font-semibold text-ink-2 dark:bg-surface">{n}</li>
+							<li class="flex h-8 items-center rounded-full bg-well-ground px-3 text-sm font-semibold text-ink-2 ">{n}</li>
 						{/each}
 					</ul>
 				</Section>
@@ -384,15 +386,9 @@
 					<div class="flex flex-wrap gap-2">
 						{#each centres as c, i (c.id)}
 							{@const on = c.sessions.includes(t.id)}
-							<button
-								type="button"
-								class="h-11 max-w-full truncate rounded-full px-4 text-[15px] font-bold {on ? 'bg-ink text-ground' : 'bg-surface text-ink shadow-card-sm'}"
-								aria-pressed={on}
-								onclick={() => toggleCentre(i)}
-								use:haptic
-							>
-								{c.name}
-							</button>
+							<Pill variant={on ? 'ink' : 'surface'} haptic aria-pressed={on} onclick={() => toggleCentre(i)}>
+								<span class="truncate">{c.name}</span>
+							</Pill>
 						{/each}
 					</div>
 				{:else}
@@ -453,7 +449,7 @@
 					</div>
 				</details>
 			{:else}
-				<p class="rounded-3xl bg-surface p-[18px] text-[15px] font-semibold text-ink-2 shadow-card">No sections yet.</p>
+				<Empty title="No sections yet" />
 			{/each}
 		{/if}
 

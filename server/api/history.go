@@ -20,6 +20,26 @@ type historySessionBody struct {
 	// example: 2026-03-07
 	LocalDate string `json:"local_date"`
 
+	// Your weight for this run in kg: its own, else the newest earlier
+	// finished run's. null when none was ever typed.
+	//
+	// example: 70.5
+	BodyweightKG *float64 `json:"bodyweight_kg"`
+
+	// The day that weight was typed.
+	//
+	// example: 2026-03-01
+	BodyweightDate *string `json:"bodyweight_date"`
+
+	// The seconds a hang and the reps a set the run planned for the exercise.
+	// null when it planned none.
+	//
+	// example: 7
+	PlannedSeconds *int `json:"planned_seconds"`
+
+	// example: 2
+	PlannedReps *int `json:"planned_reps"`
+
 	// The exercise's sets in this run, by step.
 	Sets []setBody `json:"sets"`
 
@@ -55,11 +75,15 @@ func (s *Server) exerciseHistory(w http.ResponseWriter, r *http.Request, who db.
 	out := exerciseHistoryResponse{Sessions: make([]historySessionBody, 0, len(history))}
 	for _, h := range history {
 		out.Sessions = append(out.Sessions, historySessionBody{
-			Run:       h.Run,
-			Name:      h.Name,
-			LocalDate: h.LocalDate.Format(time.DateOnly),
-			Sets:      toSetBodies(h.Sets),
-			Climbs:    toClimbBodies(h.Climbs),
+			Run:            h.Run,
+			Name:           h.Name,
+			LocalDate:      h.LocalDate.Format(time.DateOnly),
+			PlannedSeconds: h.PlannedSeconds,
+			PlannedReps:    h.PlannedReps,
+			BodyweightKG:   h.BodyweightKG,
+			BodyweightDate: dayText(h.BodyweightDate),
+			Sets:           toSetBodies(h.Sets),
+			Climbs:         toClimbBodies(h.Climbs),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

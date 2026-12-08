@@ -28,7 +28,12 @@ func TestGoals(t *testing.T) {
 	ada := signedIn(t, h, "ada@example.com")
 	bob := signedIn(t, h, "bob@example.com")
 	path := "/api/v1/goals/" + goalID
-	now := time.Now().UTC()
+	// The account signs up in Europe/Oslo, and the server dates goals in it.
+	oslo, err := time.LoadLocation("Europe/Oslo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().In(oslo)
 	today := now.Format(time.DateOnly)
 	monday := now.AddDate(0, 0, -(int(now.Weekday())+6)%7).Format(time.DateOnly)
 	nextMonday := now.AddDate(0, 0, 7-(int(now.Weekday())+6)%7).Format(time.DateOnly)

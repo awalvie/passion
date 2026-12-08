@@ -1,7 +1,9 @@
 <script lang="ts">
-	import Checkbox from './Checkbox.svelte';
+	import TargetField from './TargetField.svelte';
+	import SidesField from './SidesField.svelte';
 	import DurationInput from '$lib/DurationInput.svelte';
 	import Icon from '$lib/Icon.svelte';
+	import Pill from '$lib/Pill.svelte';
 	import Select from '$lib/Select.svelte';
 	import { allCounts, countLabels, kindOf, kinds, type Count, type Draft } from '$lib/exercise';
 
@@ -22,10 +24,10 @@
 			<input id="ex-name" class="mt-1.5 input" maxlength="200" bind:value={draft.name} required />
 		</div>
 		<div>
-			<label class="flex flex-col gap-1.5 text-xs font-semibold text-ink-2">
-				Type
+			<span class="block text-xs font-semibold text-ink-2">Type</span>
+			<div class="mt-1.5">
 				<Select bind:value={draft.kind} label="Type" options={kinds.map((k) => ({ value: k.kind, label: k.label }))} />
-			</label>
+			</div>
 			<p class="mt-1 mb-0 text-xs font-semibold text-ink-2">{kindOf(draft.kind).hint}</p>
 		</div>
 		<div>
@@ -86,12 +88,12 @@
 
 	{#if allCounts.some(shown)}
 		<div class="mt-3">
-			<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] font-semibold">
-				<Checkbox bind:checked={draft.per_side} />
-				Per side
-			</label>
-			<p class="mb-0 text-xs font-semibold text-ink-2">The numbers are for each side, as in 6 reps per side.</p>
+			<SidesField bind:sides={draft.sides} bind:switchSeconds={draft.side_switch_seconds} timed={draft.kind === 'timed_reps'} id="ex" />
 		</div>
+	{/if}
+
+	{#if draft.kind === 'timed_reps'}
+		<div class="mt-3"><TargetField bind:value={draft.target_pct} id="ex" /></div>
 	{/if}
 
 	<div class="mt-[18px] pt-4 shadow-[inset_0_1px_0_var(--line)]">
@@ -135,14 +137,9 @@
 				</div>
 			{/if}
 			{#if !disabled}
-				<button
-					type="button"
-					class="mt-2.5 flex h-11 items-center gap-1.5 rounded-full bg-well px-4 text-[15px] font-bold text-ink active:opacity-70"
-					onclick={() => draft.media.push({ url: '', thumb_url: '' })}
-				>
-					<Icon name="plus" />
-					Add media
-				</button>
+				<Pill variant="well" class="mt-2.5" onclick={() => draft.media.push({ url: '', thumb_url: '' })}>
+					<Icon name="plus" />Add media
+				</Pill>
 			{/if}
 		</div>
 	{/if}

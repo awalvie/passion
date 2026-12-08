@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { request } from './api';
 	import { tone } from './audio';
+	import { sideCount } from './exercise';
+	import TargetHint from './TargetHint.svelte';
 	import Icon from './Icon.svelte';
-	import { isFinished, nextStop, setsOf, stepsOf, type RunStep } from './run';
+	import { isFinished, nextStop, setsOf, stepsOf, type HistorySession } from './run';
 	import { openRun } from './runState.svelte';
 	import RunPage, { type PlayerProps } from './RunPage.svelte';
 	import Stepper from './Stepper.svelte';
+	import { loadLabel, startLoad, type SideLoad } from './sideLoad';
 	import Sheet from './Sheet.svelte';
 	import TimerFlap from './TimerFlap.svelte';
 	import { plural } from './text';
@@ -28,9 +32,44 @@
 	let advancing = $state(false);
 
 	// A per-side set logs two rows, one for each side.
-	const sides = $derived(step.per_side ? 2 : 1);
+	const sides = $derived(sideCount(step));
+	// With split on, weight is the Left load and right the Right load.
 	let weight = $state<number | null>(null);
-	const weightLabel = $derived(weight ? `${weight > 0 ? '+' : ''}${weight} kg` : 'Add weight');
+	let right = $state<number | null>(null);
+	let split = $state(false);
+	const load = $derived<SideLoad>(split ? { weight, right } : { weight });
+	const weightLabel = $derived(loadLabel(load));
+	let touched = false;
+	let target = $state<SideLoad | null>(null);
+	let past = $state<HistorySession[]>([]);
+
+	function setLoad(l: SideLoad) {
+		weight = l.weight;
+		split = l.right !== undefined;
+		right = l.right ?? null;
+	}
+
+	// A step on another exercise keeps no history of the one before.
+	$effect(() => {
+		const exercise = step.exercise;
+		let current = true;
+		past = [];
+		request<{ sessions: HistorySession[] }>('GET', `/api/v1/exercises/${exercise}/history`)
+			.then((h) => {
+				if (current) past = h.sessions.filter((s) => s.sets.length);
+			})
+			.catch(() => {});
+		return () => (current = false);
+	});
+
+	// The load follows the target, else last time, once they arrive, until the
+	// person sets one.
+	$effect(() => {
+		const last = past[0]?.sets[0]?.exercise === step.exercise ? past[0].sets : undefined;
+		const aim = target;
+		if (untrack(() => timed || touched || logged.length || (!last && !aim))) return;
+		setLoad(startLoad(sides === 2, [], last, aim));
+	});
 	let weighing = $state(false);
 	let now = $state(Date.now());
 
@@ -40,7 +79,8 @@
 		timed = mine && untrack(() => back(mine));
 		now = Date.now();
 		cut = false;
-		weight = mine?.weight ?? untrack(() => logged.at(-1)?.weight_kg) ?? null;
+		touched = false;
+		setLoad(mine ? { weight: mine.weight, ...(mine.right !== undefined && { right: mine.right }) } : untrack(() => startLoad(sides === 2, logged, undefined)));
 		return leave;
 	});
 
@@ -112,7 +152,7 @@
 		if (cut || late || !after || after.kind !== 'timed_reps' || !canTime(after) || setsOf(run, after.id).length) return;
 		if (steps.indexOf(after) < steps.indexOf(step)) return;
 		advancing = true;
-		writeTimers(runId, { ...readTimers(runId), timed: { step: after.id, clock: newClock(Date.now()), short: {}, weight } });
+		writeTimers(runId, { ...readTimers(runId), timed: { step: after.id, clock: newClock(Date.now()), short: {}, weight, ...(sideCount(after) === 2 && split && { right }) } });
 		void goto(nextHref).finally(() => (advancing = false));
 	}
 
@@ -142,7 +182,7 @@
 	}
 
 	function log(done: number[]) {
-		openRun.setSets(step, timedRows(step, phases, done, logged, weight));
+		openRun.setSets(step, timedRows(step, phases, done, logged, weight, split ? right : undefined));
 	}
 
 	function stop() {
@@ -158,7 +198,7 @@
 		const first = phases.findIndex((p) => p.block === logged.length && p.kind === 'hang');
 		if (logged.length && first > 0) clock = jump(clock, t, startOf(phases, first));
 		const short = Object.fromEntries(logged.map((s, i) => [i, s.reps ?? 0]));
-		save({ step: step.id, clock, short, weight });
+		save({ step: step.id, clock, short, weight, ...(split && { right }) });
 	}
 
 	function pause() {
@@ -313,14 +353,19 @@
 				{@render bar('Rep', timed && phase ? (phase.kind === 'rest' ? Math.min(phase.rep, step.reps ?? 1) : phase.rep) : 1, step.reps ?? 1, timed ? repsDone : 0)}
 			</div>
 
+			{#if step.target_pct}{#key step.id}<TargetHint {step} bodyweight={openRun.run!.bodyweight_kg} bind:target />{/key}{/if}
+
 			<!-- The chip keeps its row while running with no weight, so the digits keep their size. -->
 			<div class="mt-3 mb-4 flex justify-center">
 				{#if ready}
-					<button type="button" class="run-tag" aria-label={weight ? `Added weight ${weightLabel}` : undefined} onclick={() => (weighing = true)}>
+					<button type="button" class="run-tag" aria-label={weight || split ? `Added weight ${weightLabel}` : undefined} onclick={() => {
+							touched = true;
+							weighing = true;
+						}}>
 						<Icon name="dumbbell" size="17px" stroke={2.2} />{weightLabel}
 					</button>
 				{:else}
-					<span class="run-tag {weight ? '' : 'invisible'}">
+					<span class="run-tag {weight || split ? '' : 'invisible'}">
 						<Icon name="dumbbell" size="17px" stroke={2.2} />{weightLabel}
 					</span>
 				{/if}
@@ -329,7 +374,32 @@
 	{/if}
 
 	<Sheet bind:open={weighing} title="Added weight" eyebrow={step.name}>
-		<Stepper label="kg" step={2.5} min={-200} placeholder="–" bind:value={weight} />
+		<div class="flex flex-col gap-2.5">
+			{#if sides === 2}
+				<button
+					type="button"
+					role="switch"
+					aria-checked={split}
+					class="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl bg-surface px-4 text-left text-[15px] font-semibold shadow-card-sm"
+					onclick={() => {
+						touched = true;
+						split = !split;
+						if (split) right = weight;
+					}}
+				>
+					Different per side
+					<span class="flex h-8 w-14 shrink-0 items-center rounded-full p-1 {split ? 'justify-end bg-tint' : 'bg-well'}">
+						<i class="size-6 rounded-full {split ? 'bg-on-tint' : 'bg-ink-3'}"></i>
+					</span>
+				</button>
+			{/if}
+			{#if split}
+				<Stepper label="Left kg" step={2.5} min={-200} placeholder="–" bind:value={weight} />
+				<Stepper label="Right kg" step={2.5} min={-200} placeholder="–" bind:value={right} />
+			{:else}
+				<Stepper label="kg" step={2.5} min={-200} placeholder="–" bind:value={weight} />
+			{/if}
+		</div>
 	</Sheet>
 
 	{#snippet buttons()}

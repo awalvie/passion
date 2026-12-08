@@ -1,5 +1,14 @@
 import { expect, test, vi } from 'vitest';
-import { formatDuration, formatMinutes, loadExercises, matches, summary } from './exercise';
+import {
+	type Exercise,
+	formatDuration,
+	formatMinutes,
+	loadExercises,
+	matches,
+	summary,
+	toBody,
+	toDraft
+} from './exercise';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -13,7 +22,8 @@ test('formatDuration leaves out the parts that are zero', () => {
 test('summary counts one set or one rep in the singular', () => {
 	const d = {
 		kind: 'reps_and_sets' as const,
-		per_side: false,
+		sides: 'none' as const,
+		side_switch_seconds: null,
 		sets: null,
 		reps: null,
 		rep_seconds: null,
@@ -25,6 +35,29 @@ test('summary counts one set or one rep in the singular', () => {
 	expect(summary({ ...d, sets: 1 })).toBe('1 set');
 	expect(summary({ ...d, reps: 1 })).toBe('1 rep');
 	expect(summary({ ...d, reps: 8 })).toBe('8 reps');
+	expect(summary({ ...d, reps: 8, sides: 'sequential' })).toBe('8 reps per side');
+	expect(summary({ ...d, reps: 8, sides: 'alternate' })).toBe('8 reps per side');
+});
+
+test('the body keeps the sides only when a count is shown, and alternate only for a timed exercise', () => {
+	const d = {
+		...toDraft(),
+		kind: 'reps_and_sets' as const,
+		sides: 'alternate' as const,
+		side_switch_seconds: 5
+	};
+	expect(toBody(d, () => true)).toMatchObject({
+		sides: 'sequential',
+		side_switch_seconds: 5
+	});
+	expect(toBody({ ...d, kind: 'timed_reps' }, () => true)).toMatchObject({
+		sides: 'alternate'
+	});
+	expect(toBody(d, () => false)).toMatchObject({
+		sides: 'none',
+		side_switch_seconds: null
+	});
+	expect(toBody({ ...d, sides: 'none' }, () => true).side_switch_seconds).toBeNull();
 });
 
 test('formatMinutes rounds to the nearest minute and never shows less than one', () => {
@@ -36,7 +69,13 @@ test('formatMinutes rounds to the nearest minute and never shows less than one',
 });
 
 test('matches reads the search and each filter, and lets everything through without them', () => {
-	const r = { name: 'Density Hang', shipped: true, private: false, source: 'C4HP', tags: ['fingers'] };
+	const r = {
+		name: 'Density Hang',
+		shipped: true,
+		private: false,
+		source: 'C4HP',
+		tags: ['fingers']
+	};
 	expect(matches(r, {})).toBe(true);
 	expect(matches(r, { q: ' hang ' })).toBe(true);
 	expect(matches(r, { q: 'pull' })).toBe(false);
@@ -64,4 +103,33 @@ test('loadExercises asks the server again when told to load fresh', async () => 
 	await loadExercises(true);
 	expect(fetch).toHaveBeenCalledTimes(2);
 	vi.unstubAllGlobals();
+});
+
+test('an exercise keeps its test metric through the form', () => {
+	const e = {
+		...({} as Exercise),
+		name: 'Max pull-ups',
+		kind: 'reps_and_sets' as const,
+		tags: [],
+		media: [],
+		sides: 'none' as const,
+		test: 'reps' as const
+	};
+	expect(toBody(toDraft(e), () => true)).toMatchObject({ test: 'reps' });
+	expect(toBody(toDraft(), () => true)).toMatchObject({ test: null });
+});
+
+test('a timed exercise keeps its target through the form, and another kind drops it', () => {
+	const e = {
+		...({} as Exercise),
+		name: 'Repeaters',
+		kind: 'timed_reps' as const,
+		tags: [],
+		media: [],
+		sides: 'none' as const,
+		target_pct: 80
+	};
+	expect(toBody(toDraft(e), () => true)).toMatchObject({ target_pct: 80 });
+	expect(toBody({ ...toDraft(e), kind: 'open' }, () => true)).toMatchObject({ target_pct: null });
+	expect(toBody(toDraft(), () => true)).toMatchObject({ target_pct: null });
 });

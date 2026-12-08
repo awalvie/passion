@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import Pill from './Pill.svelte';
 	import type { Snippet } from 'svelte';
 
 	// wide lines the pills up with a page that is wide from lg.
@@ -22,14 +23,10 @@
 	<div class="relative flex h-14 items-center justify-between gap-2 px-4 {wide ? 'lg:mx-auto lg:max-w-[1280px] lg:px-8' : ''}">
 		<div class="min-w-0" bind:clientWidth={left}>
 			{#if back}
-				<a
-					href={back.href}
-					data-back
-					class="inline-flex h-11 max-w-full items-center gap-0.5 rounded-full bg-surface pr-4 pl-2.5 text-[15px] font-bold text-ink shadow-card-sm"
-				>
-					<Icon name="chevron-left" size="1.25rem" stroke={2.4} />
+				<Pill href={back.href} data-back class="gap-0.5">
+					{#snippet icon()}<Icon name="chevron-left" size="1.25rem" stroke={2.4} />{/snippet}
 					<span class="truncate">{back.label}</span>
-				</a>
+				</Pill>
 			{/if}
 		</div>
 		<!-- Centered on the screen, not between the pills. -->

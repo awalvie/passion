@@ -47,7 +47,7 @@
 
 <svelte:head><title>New exercise</title></svelte:head>
 
-<form class="flex flex-col gap-3.5 px-4 pb-6" onsubmit={save}>
+<form class="flex flex-col gap-3.5 px-4 lg:px-6" onsubmit={save}>
 	<FormBar
 		title="New exercise"
 		heading={wide.current ? 'h2' : 'h1'}
