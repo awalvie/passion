@@ -1,5 +1,6 @@
 import { addDays, daysBetween, formatDate, mondayOf } from './dates';
 import type { Scale } from './grades';
+import type { Sides } from './exercise';
 import { boards, disciplines, settings, type Climb, type HistorySession, type LoggedSet, type RunSummary, type SetFields } from './run';
 import { plural } from './text';
 
@@ -476,6 +477,9 @@ export type Lift = {
 	latest: SetFields;
 	// The best set's value in each session, oldest first.
 	trend: number[];
+	// The best set's value on each side in each session, oldest first, when the
+	// exercise has sides and they differ in some session; else null.
+	sides: { left: number[]; right: number[] } | null;
 	// How far the best set moved from the first session to the latest, in the
 	// measure's unit, or null after a single session.
 	change: number | null;
@@ -483,7 +487,7 @@ export type Lift = {
 
 // lifts follows each exercise across a range by its best set a session,
 // measured as its own history page measures it. The most done comes first.
-export function lifts(sets: DatedSet[], bs: Bucket[]): Lift[] {
+export function lifts(sets: DatedSet[], bs: Bucket[], sidesOf: Record<string, Sides> = {}): Lift[] {
 	const byExercise = new Map<string, DatedSet[]>();
 	for (const s of sets) {
 		if (!loaded(s)) continue;
@@ -496,6 +500,15 @@ export function lifts(sets: DatedSet[], bs: Bucket[]): Lift[] {
 		const m = measure([...runs.values()].map((sets) => ({ sets })));
 		const tops = [...runs.values()].flatMap((sets) => bestSet(sets, m) ?? []);
 		if (!tops.length) continue;
+		const sided = (sidesOf[exercise] ?? 'none') !== 'none';
+		// A side's sets alternate in the order logged, as setLines pairs them.
+		const side = (sets: DatedSet[], k: 0 | 1) => {
+			const b = bestSet(sets.filter(done).filter((_, j) => j % 2 === k), m);
+			return b ? setValue(b, m) : 0;
+		};
+		const kept = [...runs.values()].filter((sets) => bestSet(sets, m));
+		const left = sided ? kept.map((sets) => side(sets, 0)) : [];
+		const right = sided ? kept.map((sets) => side(sets, 1)) : [];
 		const first = tops[0];
 		const latest = tops.at(-1)!;
 		out.push({
@@ -506,6 +519,7 @@ export function lifts(sets: DatedSet[], bs: Bucket[]): Lift[] {
 			best: bs.map((b) => bestSet(tops.filter((x) => within(b, x.local_date)), m)),
 			latest,
 			trend: tops.map((x) => setValue(x, m)),
+			sides: sided && left.some((v, i) => v !== right[i]) ? { left, right } : null,
 			change: tops.length > 1 ? tenth(setValue(latest, m) - setValue(first, m)) : null
 		});
 	}
@@ -551,4 +565,11 @@ export function setLines(sets: SetFields[], sides: number, weighed: boolean): Se
 		else lines.push({ from: n, to: n, ...line });
 	}
 	return lines;
+}
+
+// timeUnderTension is the hang seconds done in each bucket, over the hangs
+// timed a rep at a time. A hang cut short counts what it held.
+export function timeUnderTension(sets: DatedSet[], bs: Bucket[]): number[] {
+	const hangs = sets.filter((s) => loaded(s) && s.kind === 'timed_reps');
+	return bs.map((b) => hangs.filter((s) => within(b, s.local_date)).reduce((t, s) => t + (done(s) ? setValue(s, 's') : 0), 0));
 }

@@ -1,3 +1,4 @@
+import type { Sides } from './exercise';
 import { formatDate, shortDate } from './dates';
 import type { Scale } from './grades';
 import type { Cycle } from './plan';
@@ -14,6 +15,7 @@ import {
 	isBoulder,
 	grades as topGrades,
 	lifts,
+	timeUnderTension,
 	limitGrade,
 	mixOf,
 	monthsBack,
@@ -55,6 +57,8 @@ export type ProgressLoad = {
 	sets: DatedSet[];
 	// The climbs of the eight trend weeks.
 	recent: DatedClimb[];
+	// How each exercise uses the left and right arm, by id.
+	sides?: Record<string, Sides>;
 	scales: Scale[];
 };
 
@@ -189,8 +193,10 @@ export function progressView(load: ProgressLoad, params: URLSearchParams, chosen
 	const sessionFig = perSession(inRange);
 	const gradedIn = inRange.filter((c) => c.grade_system).length;
 
+	const tension = timeUnderTension(load.sets, bs);
+
 	// A lift reads its best set: the latest session's, or the picked bucket's.
-	const strength = lifts(load.sets, bs).map((l: Lift) => {
+	const strength = lifts(load.sets, bs, load.sides).map((l: Lift) => {
 		const x = picked === null ? l.latest : l.best[picked];
 		if (!x) return { lift: l, main: '–', small: '', note: 'Not done' };
 		const [main, small] = figure(x, l.measure);
@@ -294,6 +300,7 @@ export function progressView(load: ProgressLoad, params: URLSearchParams, chosen
 		},
 		disciplines,
 		strength,
+		tension: tension.some((t) => t) ? { minutes: tension.map((t) => tenth(t / 60)), total: tenth((picked === null ? tension.reduce((a, b) => a + b, 0) : tension[picked]) / 60) } : null,
 		n: bs.length
 	};
 }

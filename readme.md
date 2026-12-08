@@ -82,7 +82,8 @@ Today shows Sessions a week and Climbs a session over the last 4 weeks. Progress
 rest under Time, climbs and tries per session and per climb, and sends by try under Climbs. Grades
 lists each grade as sent of tried, with its rate and where sends fall under half. Under Time, how
 hard sessions felt and your energy before them show by week from your session journals, with a
-note when three sessions in a row felt 9 or more out of 10.
+note when three sessions in a row felt 9 or more out of 10. Under Strength, Time under tension adds up
+the seconds you hung each week, and a hang with sides that differ draws Left and Right as two lines.
 </details>
 
 <details>

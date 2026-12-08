@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { addDays, mondayOf } from './dates';
 import type { Scale } from './grades';
-import type { DatedClimb } from './progress';
+import type { DatedClimb, DatedSet } from './progress';
 import { hardStretch, progressView, type ProgressLoad } from './progressView';
 import type { RunSummary } from './run';
 
@@ -113,4 +113,35 @@ test('the flag looks only at the range', () => {
 	const old = [1, 2, 3].map((n) => run(n, addDays(thisMonday, -100 - n), { rpe: 10 }));
 	const v = progressView(load({ finished: [...old, run(9, addDays(thisMonday, -3), { rpe: 5 })], first: addDays(thisMonday, -103) }), q(''), null);
 	expect(v.time.effort.flag).toBe('');
+});
+
+const hang = (date: string, o: Partial<DatedSet> = {}) =>
+	({ run: 'r1', local_date: date, exercise: 'hang', name: 'Max hang', kind: 'timed_reps', tags: [], step: 's', number: 1, reps: 1, seconds: 10, rep_seconds: null, weight_kg: null, ...o }) as DatedSet;
+
+test('time under tension is the hang seconds done in each week, in minutes', () => {
+	const mon = addDays(thisMonday, -7);
+	const sets = [
+		hang(mon, { reps: 6, seconds: 10 }),
+		hang(mon, { number: 2, rep_seconds: [10, 5], reps: null, seconds: null }),
+		hang(addDays(mon, 1), { exercise: 'squat', name: 'Squat', kind: 'reps_and_sets', reps: 5, seconds: null }),
+		hang(thisMonday, { reps: 3, seconds: 20 })
+	];
+	const v = progressView(load({ sets }), q('view=strength'), null);
+	expect(v.tension?.minutes.slice(8)).toEqual([1.3, 1]);
+	expect(v.tension?.total).toBe(2.3);
+	expect(progressView(load({ sets }), q(''), { key: '10w', i: 9 }).tension?.total).toBe(1);
+	expect(progressView(load({ sets: [sets[2]] }), q(''), null).tension).toBeNull();
+});
+
+test('a hang with sides that differ draws left and right; equal sides draw one line', () => {
+	const d = (n: number) => addDays(thisMonday, -n);
+	const side = (date: string, run: string, left: number, right: number) => [
+		hang(date, { run, number: 1, seconds: left }),
+		hang(date, { run, number: 2, seconds: right })
+	];
+	const sets = [...side(d(14), 'a', 10, 8), ...side(d(7), 'b', 10, 10)];
+	const v = progressView(load({ sets, sides: { hang: 'alternate' } }), q(''), null);
+	expect(v.strength[0].lift.sides).toEqual({ left: [10, 10], right: [8, 10] });
+	expect(progressView(load({ sets: side(d(7), 'b', 10, 10), sides: { hang: 'alternate' } }), q(''), null).strength[0].lift.sides).toBeNull();
+	expect(progressView(load({ sets, sides: { hang: 'none' } }), q(''), null).strength[0].lift.sides).toBeNull();
 });

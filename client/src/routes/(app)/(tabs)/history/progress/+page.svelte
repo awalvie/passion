@@ -483,6 +483,15 @@
 		<div class="flex-col gap-3.5 lg:mt-3 lg:flex {on('strength') ? 'flex' : 'hidden'}">
 			{@render heading('Strength', 'max-lg:hidden')}
 			<TestsCard />
+			{#if v.tension}
+				<section class="flex flex-col gap-3 rounded-3xl bg-surface px-[18px] pt-4 pb-[18px] shadow-card">
+					<div class="relative flex items-start gap-3">
+						<dl class="flex-1">{@render stat('Time under tension', `${v.tension.total} min`)}</dl>
+						<Info text="The seconds you hung in each {v.per}, summed over every hang exercise. A hang cut short counts what it held. Warm-ups and tests are left out." />
+					</div>
+					<Bars parts={[{ values: v.tension.minutes, cls: 'bg-chart' }]} format={(m) => `${m}m`} height={84} {...charts} />
+				</section>
+			{/if}
 			{#if v.strength.length}
 				<section class="rounded-3xl bg-surface px-[18px] pt-4 pb-2 shadow-card [--flush:-0.625rem]">
 				<div class="relative flex items-start justify-between gap-3">
@@ -512,7 +521,16 @@
 								</span>
 								{#if l.sessions > 1}
 									<!-- Each lift's sessions from edge to edge, so every line starts and ends alike. -->
-									<span class="block px-1.5"><Dots n={marks.length} {marks} label={(x) => `${x}`} zero={marks.some((m) => m.v < 0)} height={30} small spread /></span>
+									<!-- Sides that differ are two lines: Left, then Right dashed. -->
+									{@const left = l.sides ? l.sides.left.map((v, i) => ({ i, v, best: true })) : marks}
+									{@const right = l.sides ? l.sides.right.map((v, i) => ({ i, v, best: true })) : []}
+									<span class="block px-1.5"><Dots n={marks.length} marks={left} also={right} label={(x) => `${x}`} zero={marks.some((m) => m.v < 0)} height={30} small spread /></span>
+									{#if l.sides}
+										<span class="flex gap-4 text-xs font-semibold text-ink-2">
+											<span class="flex items-center gap-1.5"><span class="w-3.5 border-t-2 border-chart"></span>Left</span>
+											<span class="flex items-center gap-1.5"><span class="w-3.5 border-t-2 border-dashed border-chart"></span>Right</span>
+										</span>
+									{/if}
 								{/if}
 							</a>
 						</li>
