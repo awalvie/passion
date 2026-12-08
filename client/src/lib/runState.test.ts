@@ -404,6 +404,50 @@ test('skipChoice marks the choice skipped in the body sent, and unskipChoice off
 	expect(urls(openRun.writes)).toStrictEqual([bodyUrl]);
 });
 
+test('skipSection skips untouched steps and open choices in one body, and keeps a step under way', async () => {
+	const openRun = await openOffline();
+	openRun.run!.sections[1].items.push({ step: step('s3', row) });
+	openRun.setSets(openRun.step('s3')!, [{ reps: 5, weight_kg: null, seconds: null }] as never);
+	openRun.writes = [];
+
+	openRun.skipSection(1);
+
+	const main = items(openRun.run!, 1);
+	expect(main[0].step!.status).toBe('skipped');
+	expect(main[1].choice!.skipped).toBe(true);
+	expect(main[2].choice!.skipped).toBe(true);
+	expect(main[3].step!.status).toBe('done');
+	expect(urls(openRun.writes)).toStrictEqual([bodyUrl]);
+	expect(openRun.writes[0].body).toMatchObject({ sections: [{}, { items: [{ step: { id: 's2', status: 'skipped' } }, { choice: { skipped: true } }, { choice: { skipped: true } }, { step: { status: 'done' } }] }] });
+});
+
+test('unskipSection reopens skipped steps and offers skipped choices again', async () => {
+	const openRun = await openOffline();
+	openRun.skipSection(1);
+	openRun.writes = [];
+
+	openRun.unskipSection(1);
+
+	const main = items(openRun.run!, 1);
+	expect(main[0].step!.status).toBeNull();
+	expect(main[1].choice!.skipped).toBe(false);
+	expect(urls(openRun.writes)).toStrictEqual([bodyUrl]);
+	expect(openRun.writes[0].body).toMatchObject({ sections: [{}, { items: [{ step: { status: null } }, { choice: { skipped: false } }, { choice: { skipped: false } }] }] });
+});
+
+test('pick puts the chosen options in the choice place as new steps and saves the body', async () => {
+	const openRun = await openOffline();
+	const c = items(openRun.run!, 1)[1].choice!;
+
+	openRun.pick('c1', [c.options[0], c.options[2]]);
+
+	const main = items(openRun.run!, 1);
+	expect(main.map((i) => i.step?.name ?? i.choice?.id)).toStrictEqual(['Dip', 'Pull-up', 'Row', 'c2']);
+	expect(main[1].step!.from_choice!.id).toBe('c1');
+	expect(urls(openRun.writes)).toStrictEqual([bodyUrl]);
+	expect(openRun.writes[0].body).toMatchObject({ sections: [{}, { items: [{}, { step: { name: 'Pull-up' } }, { step: { name: 'Row' } }, {}] }] });
+});
+
 test('addSection adds an empty section at the end', async () => {
 	const openRun = await openOffline();
 

@@ -8,6 +8,7 @@ import {
 	setsOf,
 	stepsOf,
 	toRunBody,
+	untouchedSteps,
 	type Climb,
 	type ClimbFields,
 	type Run,
@@ -482,11 +483,32 @@ class OpenRun {
 	// skip drops what the step logged, as the server does, and any set write
 	// still waiting, which the server would refuse.
 	skip(step: RunStep) {
-		const run = this.run!;
+		this.#skipStep(step);
+		this.saveBody();
+	}
+
+	#skipStep(step: RunStep) {
 		step.status = 'skipped';
 		step.elapsed_seconds = this.#elapsed(step.id);
-		run.sets = run.sets.filter((s) => s.step !== step.id);
+		this.run!.sets = this.run!.sets.filter((s) => s.step !== step.id);
 		this.#dropSetWrites(step.id);
+	}
+
+	// skipSection skips the steps of section `at` that nothing was logged on,
+	// and the choices not picked from, in one save.
+	skipSection(at: number) {
+		const section = this.run!.sections[at];
+		for (const step of untouchedSteps(this.run!, section)) this.#skipStep(step);
+		for (const it of section.items) if (it.choice) it.choice.skipped = true;
+		this.saveBody();
+	}
+
+	// unskipSection brings back what skipSection or a Skip passed by.
+	unskipSection(at: number) {
+		for (const it of this.run!.sections[at].items) {
+			if (it.step?.status === 'skipped') this.#reopen(it.step);
+			if (it.choice) it.choice.skipped = false;
+		}
 		this.saveBody();
 	}
 

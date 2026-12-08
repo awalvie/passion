@@ -244,6 +244,20 @@ export function stopHref(run: string, stop: RunItem | undefined): string {
 	return stop.step ? `/run/${run}/step/${stop.step.id}` : `/run/${run}#pick-${stop.choice.id}`;
 }
 
+// stepMark is how a step shows in the run's list: current is the step the
+// player goes to next.
+export function stepMark(s: RunStep, current: string | undefined): SectionMark {
+	if (s.status === 'skipped') return 'skipped';
+	if (isFinished(s)) return 'done';
+	return s.id === current ? 'now' : 'todo';
+}
+
+// untouchedSteps are a section's steps nothing was logged on, which Skip
+// section skips. A step under way is left for its own Skip.
+export function untouchedSteps(r: Pick<Run, 'sets' | 'climbs'>, s: RunSection): RunStep[] {
+	return s.items.flatMap((it) => (it.step && it.step.status === null && !setsOf(r, it.step.id).length && !climbsOf(r, it.step.id).length ? [it.step] : []));
+}
+
 export type SectionMark = 'done' | 'skipped' | 'now' | 'todo';
 
 // sectionMarks marks the section at `at` as now, a section whose items are

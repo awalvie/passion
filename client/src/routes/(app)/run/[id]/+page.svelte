@@ -13,14 +13,15 @@
 	import Menu from '$lib/Menu.svelte';
 	import {
 		currentStop,
-		climbsOf,
-		isFinished,
+			isFinished,
 		isSkipped,
 		sectionMarks,
 		sectionShare,
 		setsOf,
 		stepsOf,
-		stopHref,
+		stepMark,
+	stopHref,
+	untouchedSteps,
 		type RunChoice,
 		type RunSection,
 		type RunStep,
@@ -147,37 +148,17 @@
 		}
 	}
 
-	function mark(s: RunStep): 'done' | 'skipped' | 'now' | 'todo' {
-		if (s.status === 'skipped') return 'skipped';
-		if (isFinished(s)) return 'done';
-		return s.id === current?.id ? 'now' : 'todo';
-	}
-
 	const marks = $derived(sectionMarks(run, section));
 
-	// Skip section skips the steps nothing was logged on, and the choices not
-	// picked from; a step under way is left for its own Skip.
-	const untouched = (s: RunSection) =>
-		stepsIn(s).filter((st) => st.status === null && !setsOf(run, st.id).length && !climbsOf(run, st.id).length);
 	const stepsIn = (s: RunSection) => s.items.flatMap((it) => (it.step ? [it.step] : []));
 	const choicesIn = (s: RunSection) => s.items.flatMap((it) => (it.choice ? [it.choice] : []));
-	function sectionMenu(s: RunSection) {
+	function sectionMenu(s: RunSection, at: number) {
 		if (run.finished_at) return [];
-		const steps = untouched(s);
-		const choices = choicesIn(s).filter((c) => !c.skipped);
-		const skippedSteps = stepsIn(s).filter((st) => st.status === 'skipped');
-		const skippedChoices = choicesIn(s).filter((c) => c.skipped);
-		const skip = () => {
-			steps.forEach((st) => openRun.skip(st));
-			choices.forEach((c) => openRun.skipChoice(c));
-		};
-		const undo = () => {
-			skippedSteps.forEach((st) => openRun.unskip(st));
-			skippedChoices.forEach((c) => openRun.unskipChoice(c));
-		};
+		const skippable = untouchedSteps(run, s).length || choicesIn(s).some((c) => !c.skipped);
+		const skipped = stepsIn(s).some((st) => st.status === 'skipped') || choicesIn(s).some((c) => c.skipped);
 		return [
-			...(steps.length || choices.length ? [{ label: 'Skip section', onclick: skip }] : []),
-			...(skippedSteps.length || skippedChoices.length ? [{ label: 'Undo skips', onclick: undo }] : [])
+			...(skippable ? [{ label: 'Skip section', onclick: () => openRun.skipSection(at) }] : []),
+			...(skipped ? [{ label: 'Undo skips', onclick: () => openRun.unskipSection(at) }] : [])
 		];
 	}
 
@@ -505,7 +486,7 @@
 				{#each run.sections as s, i (i)}
 					{@const m = marks[i]}
 					{@const open = isOpen(i)}
-					{@const actions = open ? sectionMenu(s) : []}
+					{@const actions = open ? sectionMenu(s, i) : []}
 					<li class="relative">
 						{#if i < run.sections.length - 1}
 							<span
@@ -574,7 +555,7 @@
 										oncontextmenu={movable ? (e) => e.preventDefault() : undefined}
 									>
 										{#if item.step}
-											{@const sm = mark(item.step)}
+											{@const sm = stepMark(item.step, current?.id)}
 											<a
 												href="/run/{run.id}/step/{item.step.id}"
 												class="flex min-w-0 flex-1 items-center gap-3 px-1 py-2.5"
