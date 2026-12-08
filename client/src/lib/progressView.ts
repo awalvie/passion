@@ -245,9 +245,9 @@ export function progressView(load: ProgressLoad, params: URLSearchParams, chosen
 		const scale = gradeScale(pool.filter((c) => c.local_date >= span.from), load.scales);
 		if (!scale) return [];
 		const z = zones(pool, bs, scale, unique);
-		return z.plain.some((n, i) => n + z.easy[i] + z.hard[i] + z.limit[i]) ? [{ label, ...z }] : [];
+		return z.easy.some((n, i) => n + z.hard[i] + z.limit[i]) ? [{ label, ...z }] : [];
 	});
-	const zoneTop = Math.max(...zoned.flatMap((z) => z.plain.map((n, i) => n + z.easy[i] + z.hard[i] + z.limit[i])), 0);
+	const zoneTop = Math.max(...zoned.flatMap((z) => z.easy.map((n, i) => n + z.hard[i] + z.limit[i])), 0);
 
 	// The tiles of the last four weeks. Nothing in the eight weeks before this
 	// one leaves no trend to show.

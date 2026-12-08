@@ -156,10 +156,8 @@ test('tries fall in zones against the hardest send in the 8 weeks before the wee
 	];
 	const earlier = [climb(d(70), { grade: '6c' })];
 	const v = progressView(load({ climbs, earlier }), q('view=climbs'), null);
-	const [boulders] = v.zones.charts;
-	// 8 weeks back of the first week holds the 6c; the first week sees nothing.
-	expect(boulders.limit[8]).toBe(0);
-	expect(boulders.plain[0]).toBe(0);
+	// The 6c is 9 weeks back, outside every week's window: no week has a zone, so no chart.
+	expect(v.zones.charts).toEqual([]);
 	const first = progressView(load({ climbs: [climb(d(63), { grade: '6a' })], earlier }), q(''), null).zones.charts[0];
 	expect([first.limit[0], first.hard[0], first.easy[0]]).toEqual([0, 0, 1]);
 	const own = progressView(load({ climbs: [...climbs, climb(d(14), { grade: '6c' })] }), q(''), null).zones.charts[0];
@@ -171,7 +169,6 @@ test('a week with no send before it, and a discipline with no climbs, have no zo
 	const none = progressView(load(), q(''), null).zones;
 	expect(none.charts).toEqual([]);
 	const only = progressView(load({ climbs: [climb(addDays(thisMonday, -7), { grade: '6a' })] }), q(''), null).zones;
-	expect(only.charts.map((c) => c.label)).toEqual(['Boulders']);
-	expect(only.charts[0].plain[8]).toBe(1);
-	expect(only.top).toBe(1);
+	expect(only.charts).toEqual([]);
+	expect(only.top).toBe(0);
 });
