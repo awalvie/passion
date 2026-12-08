@@ -35,7 +35,7 @@ Before reviewing, always read these files to ground yourself in the current desi
 ### 1. Token usage
 - No hardcoded hex/rgb/hsl values in components or inline styles
 - All colors use a token, as `var(--token)` or its Tailwind name from `app.css`
-- `text-tint` is never text on a light ground; use `text-ink`
+- `text-tint` is text only on dark ground (Today's dark card, the dock, the run field); on a light ground use `text-ink`
 
 ### 2. Fields and selects
 - Every field and `<select>` has the `.input` class
@@ -43,11 +43,17 @@ Before reviewing, always read these files to ground yourself in the current desi
 
 ### 3. Surfaces
 - Page `bg-ground`, cards `bg-surface` with `shadow-card`, fields and wells `bg-well`
+- A well sits on a surface. On the page ground a search or filter field is `bg-well-ground`; flag `dark:bg-surface` used to swap them
+- Cards are `rounded-3xl` with `p-[18px]`; a well or tile inside is `rounded-2xl`, an icon tile `rounded-xl`. Flag any other radius. Exceptions to 18 px: a calendar card (10 to 12 px), a tile (14 px), run-player surfaces
+- A page wraps in `Page` (16 px gutter, `lg:px-8`, one bottom padding, 1280 px cap, `narrow` 1104 px for Progress); flag a page that sets its own
 - List rows use `list-row`, not `border-t` or `divide-y`
 
 ### 4. Typography hierarchy
 - Page title `page-title`; a card title is bold `text-[15px]`; a heading over a group of cards is `text-xl` in a tab's main column and `Section` in a pane; body `text-[15px]`; labels `text-xs`
-- Bold only for titles (the owner's rule). Body, counts, labels and secondary lines are `font-semibold` or lighter
+- Bold for titles and for the text on buttons, pills and segments. Body, counts, labels and secondary lines are `font-semibold` or lighter. `font-extrabold` only on `page-title` and the hero
+- A stat figure is `figure` (26 px `digits`); a 32 px title is `page-title`. Flag other off-scale sizes (13, 14, 16, 18, 22 px, `text-sm`, `text-base`, `text-lg`) outside the run player
+- The run player (`run/` pages, its players, `RunField`) and Today's dark card may use 14, 16, 17 px text and 28, 44 px `digits`
+- Heading size follows the column (main or pane), never the breakpoint: flag an `lg:` size switch on a heading
 - Max 3 distinct visual tiers per card
 
 ### 5. Icons
@@ -56,11 +62,11 @@ Before reviewing, always read these files to ground yourself in the current desi
 - Flag any icon used for a concept it doesn't represent
 
 ### 6. Buttons
-- Use `lib/Button.svelte`
+- Use `lib/Button.svelte` for a full-width action and `lib/Pill.svelte` (`surface`, `tint`, `well`, `ink`) for a header or filter control; flag a hand-typed `rounded-full bg-surface` pill
 - Lime (`bg-tint`) only for Start, Log, a page's main action, today's date and the current tab; never decoration, never a done mark
 - Apricot (`bg-live`) only for a running session, and only as an accent: a dot, a ring, a small button. The owner rejected a card filled with apricot or orange, and any new orange
 - Give each button a word. The owner could not tell what icon-only + and pencil buttons did
-- Only close, back, •••, search and settings may be an icon alone. Flag any other icon-only button
+- Only close, back, •••, search and settings may be an icon alone. Below `lg` a header action with a standard icon (+, profile) may too, with an `aria-label` and its word back from `lg`. Flag any other icon-only button
 - On the run field, `run-btn`, `run-chip`, `run-round` and `run-icon` from `app.css`
 - Row and page actions go in a ••• menu (`lib/Menu.svelte`)
 
@@ -75,10 +81,12 @@ Before reviewing, always read these files to ground yourself in the current desi
 
 ### 9. Empty states
 - Say what is missing and what to do next, in a line or two
+- A failed load shows `Offline` (with Retry) or `FormError`, never a bare sentence
+- A page that saves as you go (Profile, cycle notes) has no `FormBar` and shows `SaveStatus`
 
 ### 10. Dark mode safety
 - No inline `style` with hardcoded light-only or dark-only colors
-- `dark:` only where a token cannot say it
+- `dark:` only where a token cannot say it (never to swap well and surface)
 - Test: would this look correct with `data-theme="dark"` on the root?
 - Anything on `RunField` is dark in both themes; it must read on that ground
 

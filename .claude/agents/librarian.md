@@ -23,7 +23,7 @@ lives in `../passion-private-catalog`, with the same layout, and names shipped f
   screen. Use `timed_reps` only when the timer itself matters: hangs, isometrics, lock-offs,
   stretch holds. Warm-ups and tempo reps are `reps_and_sets` or `open`, with any tempo in the
   notes.
-- `per_side: true` only when the numbers count for each side.
+- `sides: sequential` (or `alternate` for timed hangs) only when the numbers count for each side.
 - A deleted file retires its row. Past runs keep working.
 - Paid-programme content goes in the private repository only. CLAUDE.md has the rule.
 
