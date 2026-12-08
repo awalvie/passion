@@ -330,6 +330,37 @@
 							{/each}
 						</div>
 					</section>
+					{#if v.zones.charts.length}
+						<section class="flex flex-col gap-4 rounded-3xl bg-surface px-[18px] pt-4 pb-[18px] shadow-card lg:col-span-6">
+							<div class="relative flex items-start justify-between gap-3">
+								<h3 class="text-[15px] font-bold">{v.unique ? 'Climbs' : 'Tries'} by zone</h3>
+								<Info text="Each bar is split by how near the {v.unique ? 'climbs' : 'tries'} were to your hardest send in the 8 weeks before that {v.per}: Limit is at or above that grade, Hard one grade below, Easy two or more below. Grey has nothing to measure against: no send in those 8 weeks, or no grade." />
+							</div>
+							<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-ink-2">
+								{#each [['bg-chart', 'Limit'], ['bg-chart/50', 'Hard'], ['bg-chart/20', 'Easy'], ['bg-ink-3/40', 'No zone']] as [cls, name] (name)}
+									<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm {cls}"></span>{name}</span>
+								{/each}
+							</div>
+							<div class="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-9">
+								{#each v.zones.charts as z (z.label)}
+									<div class="flex flex-col gap-1">
+										<h4 class="text-[15px] font-semibold">{z.label}</h4>
+										<Bars
+											parts={[
+												{ values: z.plain, cls: 'bg-ink-3/40' },
+												{ values: z.easy, cls: 'bg-chart/20' },
+												{ values: z.hard, cls: 'bg-chart/50' },
+												{ values: z.limit, cls: 'bg-chart' }
+											]}
+											top={v.zones.top}
+											height={84}
+											{...charts}
+										/>
+									</div>
+								{/each}
+							</div>
+						</section>
+					{/if}
 					<!-- Send and flash rate answer one question, so they share a card and a scale. -->
 					<section class="flex flex-col gap-4 rounded-3xl bg-surface px-[18px] pt-4 pb-[18px] shadow-card lg:col-span-3">
 						<div class="relative flex items-start gap-3">

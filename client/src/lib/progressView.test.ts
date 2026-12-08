@@ -145,3 +145,33 @@ test('a hang with sides that differ draws left and right; equal sides draw one l
 	expect(progressView(load({ sets: side(d(7), 'b', 10, 10), sides: { hang: 'alternate' } }), q(''), null).strength[0].lift.sides).toBeNull();
 	expect(progressView(load({ sets, sides: { hang: 'none' } }), q(''), null).strength[0].lift.sides).toBeNull();
 });
+
+test('tries fall in zones against the hardest send in the 8 weeks before the week', () => {
+	const d = (n: number) => addDays(thisMonday, -n);
+	const climbs = [
+		climb(d(7), { grade: '6c' }),
+		climb(d(7), { grade: '6b', sent: false, goes: ['attempt', 'attempt'] }),
+		climb(d(7), { grade: '6a' }),
+		climb(d(7), { grade: null, grade_system: null, sent: false, goes: ['attempt'] })
+	];
+	const earlier = [climb(d(70), { grade: '6c' })];
+	const v = progressView(load({ climbs, earlier }), q('view=climbs'), null);
+	const [boulders] = v.zones.charts;
+	// 8 weeks back of the first week holds the 6c; the first week sees nothing.
+	expect(boulders.limit[8]).toBe(0);
+	expect(boulders.plain[0]).toBe(0);
+	const first = progressView(load({ climbs: [climb(d(63), { grade: '6a' })], earlier }), q(''), null).zones.charts[0];
+	expect([first.limit[0], first.hard[0], first.easy[0]]).toEqual([0, 0, 1]);
+	const own = progressView(load({ climbs: [...climbs, climb(d(14), { grade: '6c' })] }), q(''), null).zones.charts[0];
+	expect([own.limit[8], own.hard[8], own.easy[8], own.plain[8]]).toEqual([1, 2, 1, 1]);
+	expect(own.plain[7]).toBe(1);
+});
+
+test('a week with no send before it, and a discipline with no climbs, have no zones', () => {
+	const none = progressView(load(), q(''), null).zones;
+	expect(none.charts).toEqual([]);
+	const only = progressView(load({ climbs: [climb(addDays(thisMonday, -7), { grade: '6a' })] }), q(''), null).zones;
+	expect(only.charts.map((c) => c.label)).toEqual(['Boulders']);
+	expect(only.charts[0].plain[8]).toBe(1);
+	expect(only.top).toBe(1);
+});

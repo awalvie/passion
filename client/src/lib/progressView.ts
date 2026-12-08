@@ -16,6 +16,7 @@ import {
 	grades as topGrades,
 	lifts,
 	timeUnderTension,
+	zones,
 	limitGrade,
 	mixOf,
 	monthsBack,
@@ -57,6 +58,8 @@ export type ProgressLoad = {
 	sets: DatedSet[];
 	// The climbs of the eight trend weeks.
 	recent: DatedClimb[];
+	// The climbs of the eight weeks before the range, for the zones of its first weeks.
+	earlier?: DatedClimb[];
 	// How each exercise uses the left and right arm, by id.
 	sides?: Record<string, Sides>;
 	scales: Scale[];
@@ -232,6 +235,20 @@ export function progressView(load: ProgressLoad, params: URLSearchParams, chosen
 		];
 	});
 
+	// Tries by zone against the hardest send before each week, a chart a
+	// discipline on one scale. A filter that hides a discipline hides its chart.
+	const everything = [...(load.earlier ?? []), ...load.climbs].filter((c) => passes(c, filter));
+	const zoned = [
+		{ label: 'Boulders', pool: everything.filter(isBoulder) },
+		{ label: 'Routes', pool: everything.filter((c) => !isBoulder(c)) }
+	].flatMap(({ label, pool }) => {
+		const scale = gradeScale(pool.filter((c) => c.local_date >= span.from), load.scales);
+		if (!scale) return [];
+		const z = zones(pool, bs, scale, unique);
+		return z.plain.some((n, i) => n + z.easy[i] + z.hard[i] + z.limit[i]) ? [{ label, ...z }] : [];
+	});
+	const zoneTop = Math.max(...zoned.flatMap((z) => z.plain.map((n, i) => n + z.easy[i] + z.hard[i] + z.limit[i])), 0);
+
 	// The tiles of the last four weeks. Nothing in the eight weeks before this
 	// one leaves no trend to show.
 	const weeks = trendWeeks(today);
@@ -299,6 +316,7 @@ export function progressView(load: ProgressLoad, params: URLSearchParams, chosen
 			byTry: sendsByTry(inRange)
 		},
 		disciplines,
+		zones: { charts: zoned, top: zoneTop },
 		strength,
 		tension: tension.some((t) => t) ? { minutes: tension.map((t) => tenth(t / 60)), total: tenth((picked === null ? tension.reduce((a, b) => a + b, 0) : tension[picked]) / 60) } : null,
 		n: bs.length

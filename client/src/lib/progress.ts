@@ -573,3 +573,27 @@ export function timeUnderTension(sets: DatedSet[], bs: Bucket[]): number[] {
 	const hangs = sets.filter((s) => loaded(s) && s.kind === 'timed_reps');
 	return bs.map((b) => hangs.filter((s) => within(b, s.local_date)).reduce((t, s) => t + (done(s) ? setValue(s, 's') : 0), 0));
 }
+
+export type Zones = { plain: number[]; easy: number[]; hard: number[]; limit: number[] };
+
+// zones splits each bucket's tries by how near they were to the hardest send
+// in the 8 weeks before the bucket. Limit is at or above it, hard one grade
+// below, easy two or more below. A bucket with no send before it, and a climb
+// with no grade on the scale, count as plain.
+export function zones(climbs: DatedClimb[], bs: Bucket[], scale: Scale, unique: boolean): Zones {
+	const z: Zones = { plain: [], easy: [], hard: [], limit: [] };
+	for (const b of bs) {
+		const hardestBefore = hardest(
+			climbs.filter((c) => c.local_date >= addDays(b.from, -56) && c.local_date < b.from),
+			scale
+		);
+		const n = { plain: 0, easy: 0, hard: 0, limit: 0 };
+		for (const c of climbs.filter((c) => within(b, c.local_date))) {
+			const r = rank(c, scale);
+			const zone = hardestBefore === null || r < 0 ? 'plain' : r >= hardestBefore ? 'limit' : r === hardestBefore - 1 ? 'hard' : 'easy';
+			n[zone] += climbCount([c], unique);
+		}
+		for (const k of Object.keys(n) as (keyof Zones)[]) z[k].push(n[k]);
+	}
+	return z;
+}
