@@ -1,0 +1,14 @@
+id: ef9c9c6b-8add-4c09-b372-f33b91631074
+name: Finger Test
+color: '#c67c49'
+icon: hand
+tags:
+    - fingers
+    - test
+needs: A hangboard with a 20 mm edge, and a way to add weight
+notes: Test after a rest day. Your results build a line on Progress, so keep the grip and edge the same each time.
+items:
+    - block: finger_warm_up
+    - block: test_max_hang
+    - block: test_one_arm_hang
+    - block: journal

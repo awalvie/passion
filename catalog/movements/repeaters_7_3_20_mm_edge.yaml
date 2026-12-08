@@ -16,6 +16,9 @@ notes: |-
     about accumulating quality time on the edge, not maxing out — if you're failing
     reps, it's too hard.
 
+    **Target:** the timer sets the load to 70% of your newest two-hand max hang test,
+    as total load with your body weight. Lower it if you fail reps.
+
     **Scaling:** start at bodyweight on a comfortable edge before adding weight.
     Drop to 3 sets if grip quality falls off.
 
@@ -26,3 +29,4 @@ rep_seconds: 7
 rep_rest_seconds: 3
 set_rest_seconds: 180
 prep_seconds: 10
+target_pct: 70

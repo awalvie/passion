@@ -1,0 +1,6 @@
+id: 8112c2af-2a53-411e-ab95-85bcd466ad02
+name: Pulling Tests
+items:
+    - movement: test_weighted_pull_up_2rm
+    - movement: test_max_pull_ups
+    - movement: test_hanging_leg_raises

@@ -11,6 +11,10 @@ notes: |-
     **Prerequisite — warm up first.** Never start cold. Run "Finger Warm-Up"
     and a few progressively harder sub-max hangs before your first work set.
 
+    **Target:** the timer sets the load to 90% of your newest two-hand max hang test,
+    as total load with your body weight. The test hangs 7s and this hangs 10s, so the
+    target sits a little below the test's. Adjust it down if you cannot finish the hang.
+
     **Intensity:** half-crimp or open-hand (pick one and stay consistent). Add or
     remove weight so each hang is ~RPE 8 — hard but you could hold ~2 more seconds.
     Never hang to failure, and never let the edge get smaller AND heavier in the
@@ -27,3 +31,4 @@ reps: 1
 rep_seconds: 10
 set_rest_seconds: 180
 prep_seconds: 10
+target_pct: 90

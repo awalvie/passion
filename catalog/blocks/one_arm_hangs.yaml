@@ -1,0 +1,9 @@
+id: 1be8b7ae-bac7-43ae-bd4a-fd742c29db29
+name: One-Arm Hangs
+items:
+    - movement: one_arm_isometric_hang
+    - movement: one_arm_isometric_hang_front_3_open
+    - movement: one_arm_isometric_hang_front_2_open
+    - movement: one_arm_isometric_hang_middle_2_open
+    - movement: one_arm_isometric_hang_front_2_half_crimp
+    - movement: one_arm_isometric_hang_middle_2_half_crimp

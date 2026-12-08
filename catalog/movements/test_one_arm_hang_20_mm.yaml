@@ -1,0 +1,29 @@
+id: 9282fd2b-7dc8-4026-b00a-19630ea58c7c
+name: 'Test: One-Arm Hang (20 mm Edge)'
+style: timed_reps
+test: load
+sides: sequential
+side_switch_seconds: 90
+tags:
+    - fingers
+    - hangboard
+    - test
+notes: |-
+    For climbers who already hang well on two arms. One hand on a 20 mm edge, 5 s hang.
+    Your result for each arm is the heaviest load you hold for the full 5 s with no
+    slip or shift of the fingers.
+
+    Use a pulley or a resistance band to take weight off, and log that as a negative
+    number. Log added load as a positive number. Start at a load you can hold with
+    ease and add load each set, left arm first.
+
+    Use the same grip for every test, and the same grip on both arms. Rest 2 minutes
+    between sets. Type your body weight in the session so the result shows as a share of it.
+
+    Stop at any sharp pain in a finger, pulley or elbow. Do not change the edge or the
+    time in this exercise later. A changed test is a new test, so make a new test instead.
+sets: 4
+reps: 1
+rep_seconds: 5
+set_rest_seconds: 120
+prep_seconds: 10

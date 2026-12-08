@@ -1,0 +1,20 @@
+id: 574d0fc9-0c27-4b0f-bb8c-f6e33d224f87
+name: 'Test: Weighted Pull-ups (2 Rep Max)'
+style: reps_and_sets
+test: load
+tags:
+    - pulling
+    - test
+notes: |-
+    Your result is the heaviest load you pull for 2 clean reps. Start from straight
+    arms and pull until the chin is over the bar, then lower fully. A rep that stalls,
+    kicks or stops short does not count.
+
+    Warm up with a few lighter sets, then add weight each set and rest 3 minutes. Stop
+    when you cannot do 2 clean reps. Only sets with both reps count.
+
+    Log added load. Type your body weight in the session so the result
+    shows as a share of it. Use the same grip and bar each time.
+sets: 4
+reps: 2
+set_rest_seconds: 180

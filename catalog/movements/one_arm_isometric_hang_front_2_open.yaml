@@ -1,0 +1,16 @@
+id: 53efca15-662e-4c0f-a4db-b2ae7dbc6a98
+name: 'One-Arm Isometric Hang: Front 2 Open'
+style: timed_reps
+tags:
+    - fingers
+    - hangboard
+    - strength
+notes: |-
+    Front two fingers, open hand. Stop if a joint complains. One hand at a time, feet on the floor. Load it lightly, so you only feel a small strain in the forearm.
+source: "Adapted from Emil Abrahamsson's Abrahangs"
+sides: alternate
+sets: 1
+reps: 2
+rep_seconds: 10
+rep_rest_seconds: 7
+prep_seconds: 6

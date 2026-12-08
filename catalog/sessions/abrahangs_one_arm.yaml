@@ -1,0 +1,11 @@
+id: 903ed4c4-be86-4a9a-89af-7c13e4ff3bd9
+name: One-arm hangs (after Abrahangs)
+color: '#c67c49'
+icon: hand
+tags:
+    - fingers
+    - hangboard
+    - strength
+source: "Adapted from Emil Abrahamsson's Abrahangs"
+items:
+    - block: one_arm_hangs

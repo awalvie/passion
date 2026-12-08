@@ -1,0 +1,18 @@
+id: b0aeb8c8-8589-4a10-a305-d23b3ba88b46
+name: 'Test: Hanging Leg Raises'
+style: reps_and_sets
+test: reps
+tags:
+    - core
+    - test
+notes: |-
+    One set to failure. Hang from the bar with straight arms and raise your legs until
+    your toes touch the bar or the legs are as high as you can get them, then lower
+    them under control. Keep the knees as straight as you can.
+
+    Stop when the swing takes over or your legs stop reaching the same height. Log how
+    many clean reps you did.
+
+    Test fresh, and keep the rule the same each time. Count a rep only by the rule you
+    used last time.
+sets: 1

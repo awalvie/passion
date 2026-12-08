@@ -1,0 +1,29 @@
+id: b5f4f623-01c2-4d2d-8215-ff9dfbb3ee4e
+name: 'Test: Repeaters 7:3 to Failure'
+style: timed_reps
+test: reps
+tags:
+    - endurance
+    - fingers
+    - hangboard
+    - test
+notes: |-
+    Two hands on a 20 mm edge. Hang 7 s, rest 3 s, and repeat until you can no longer
+    hold a full 7 s hang. Your result is the number of hangs you held for the full 7 s.
+
+    The load is 80% of your last max hang test, as a total load with your body weight.
+    The timer shows the added load when you have a max hang result. Use the same grip
+    and the same load rule each time.
+
+    The timer runs 40 hangs. When a hang breaks, tap End set in the menu. That hang
+    does not count.
+
+    Do it on another day than the max hang, fresh and after a full finger warm-up. Stop
+    at any sharp pain in a finger or pulley. Do not change the edge or the rhythm in
+    this exercise later. A changed test is a new test, so give it a new file.
+sets: 1
+reps: 40
+rep_seconds: 7
+rep_rest_seconds: 3
+prep_seconds: 10
+target_pct: 80

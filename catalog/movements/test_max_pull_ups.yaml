@@ -1,0 +1,18 @@
+id: 8c2aed4c-9dbe-42a6-9ccc-7f94c0a67c53
+name: 'Test: Max Pull-ups'
+style: reps_and_sets
+test: reps
+tags:
+    - pulling
+    - test
+notes: |-
+    One set to failure. Start from straight arms and pull until your chin is over the bar,
+    then lower all the way down. Count a rep only when it is that full, with no kick
+    and no swing.
+
+    Stop when you cannot finish a clean rep. Log how many you did.
+
+    Do it fresh, after a rest day and a warm-up, and use the same grip and bar each time.
+    Do not change this exercise's grip, rep rule or rest later. A changed test is a new
+    test, so make a new test instead.
+sets: 1

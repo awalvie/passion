@@ -1,0 +1,8 @@
+id: aac2c1c6-1a81-4879-ab24-9a0e2f98d7ef
+name: One-Arm Hang Test
+items:
+    - menu:
+        name: One-Arm Hang
+        notes: Skip it until you hang well on two arms.
+        pick: 0
+        of: [test_one_arm_hang_20_mm]

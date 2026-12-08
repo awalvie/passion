@@ -1,0 +1,14 @@
+id: 78d17967-00ba-44ec-8e92-f55e1ca49b20
+name: Endurance Test
+color: '#c67c49'
+icon: hand
+tags:
+    - endurance
+    - fingers
+    - test
+needs: A hangboard with a 20 mm edge, and a way to add weight
+notes: Test on a different day than the Finger test, and after it, as the load comes from your last max hang.
+items:
+    - block: finger_warm_up
+    - block: test_repeaters
+    - block: journal

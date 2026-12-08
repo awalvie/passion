@@ -1,0 +1,30 @@
+id: 7a55110b-1bcd-4d80-ab5c-8952b6b130d5
+name: 'Test: Max Hang (20 mm Edge)'
+style: timed_reps
+test: load
+tags:
+    - fingers
+    - hangboard
+    - test
+notes: |-
+    Two hands on a 20 mm edge, feet off the floor, arms long. Hang for 7 s with the
+    shoulders engaged. Your result is the heaviest load you hold for the full 7 s with
+    no slip or shift of the fingers.
+
+    Pick one grip, half crimp or open hand, and keep it for every test. A change of
+    grip makes the trend meaningless.
+
+    Do it after a rest day and a full finger warm-up. Make the first hang moderate,
+    then add load each set and rest 2–3 minutes. Stop at the first load you cannot hold
+    for the 7 s. The sets that count are the ones you finished.
+
+    Log the added load, or a negative one if a pulley takes weight off, for each hang. Type your
+    body weight in the session so the result shows as a share of it.
+
+    Stop at any sharp pain in a finger or pulley. Do not change the edge or the time
+    in this exercise later. A changed test is a new test, so make a new test instead.
+sets: 5
+reps: 1
+rep_seconds: 7
+set_rest_seconds: 150
+prep_seconds: 10

@@ -1,0 +1,13 @@
+id: 722cb1b5-6fee-4511-ad18-c574adf5de6a
+name: Pull Test
+color: '#c67c49'
+icon: dumbbell
+tags:
+    - pulling
+    - test
+needs: A pull-up bar, and a way to add weight
+notes: Test fresh, with the weighted test first. Keep the same bar and grip each time.
+items:
+    - block: warm_up
+    - block: test_pulling
+    - block: journal
