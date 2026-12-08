@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE (throwaway): per-side load, ticket 09</title>
+<style>
+/* PROTOTYPE. Tokens copied from client/src/tokens.css. */
+:root{--ground:#f1eee5;--surface:#fbfaf6;--well:#e8e4d8;--line:rgba(21,32,26,.08);--ink:#15201a;--ink-2:#556057;--ink-3:#8a9288;--tint:#c6f05b;--on-tint:#15201a;--live:#f28a5c;--prep:#1a50b8;--prep-card:#0d2a66;--prep-digit:#f3f7ff;--hang:#c6f05b;--hang-digit:#c6f05b;--on-hang:#15201a;--rest-on-hero:#6ad9a0;--run:#15271e;--rest-field:#0f5a50;--rest-plate:#06352f;--rest-glyph:#a4f2df;--scrim:rgba(21,32,26,.38);--elev:0 1px 1px rgba(21,32,26,.04),0 3px 8px rgba(21,32,26,.05),0 16px 32px -10px rgba(21,32,26,.16)}
+[data-theme=dark]{--ground:#0c110e;--surface:#171e19;--well:#232b25;--line:rgba(237,241,230,.07);--ink:#edf1e6;--ink-2:#a3aba0;--ink-3:#737c71;--on-tint:#122015;--scrim:rgba(0,0,0,.55)}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Figtree',ui-sans-serif,system-ui,sans-serif;background:#d9d5c8;color:var(--ink);display:flex;gap:32px;justify-content:center;align-items:flex-start;padding:24px;min-height:100vh}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.digits{font-family:'Barlow Semi Condensed','Figtree',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.side{width:300px;font-size:14px;display:flex;flex-direction:column;gap:10px}
+.side h1{font-size:18px}.side p{color:var(--ink-2);line-height:1.4}
+.side .row{display:flex;flex-wrap:wrap;gap:6px}
+.side button{background:#fff;border-radius:999px;padding:8px 12px;font-weight:700;font-size:13px}
+.side button.on{background:var(--ink);color:#fff}
+.phone{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:var(--run);color:#f2f6ea;box-shadow:0 20px 60px rgba(0,0,0,.35);flex-shrink:0;transition:background .25s}
+.phone.prep{background:var(--prep)}.phone.hang{background:var(--hang);color:var(--on-hang)}.phone.rest{background:var(--rest-field)}
+.top{height:68px;display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
+.round{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-weight:800}
+.pill{border:2px solid var(--live);border-radius:999px;padding:8px 14px;font-weight:800;display:flex;gap:8px;align-items:center;font-size:16px}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--live)}
+h2.name{text-align:center;font-size:30px;font-weight:800;margin-top:4px}
+.status{margin-top:22px;text-align:center;font-size:17px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.cards{display:flex;gap:8px;justify-content:center;margin-top:12px;align-items:flex-end}
+.card{width:110px;height:172px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:150px;font-weight:700;line-height:1;background:#0f2a1c;color:var(--rest-on-hero)}
+.phone.prep .card{background:var(--prep-card);color:var(--prep-digit)}.phone.hang .card{background:var(--on-hang);color:var(--hang-digit)}.phone.rest .card{background:var(--rest-plate);color:var(--rest-glyph)}
+.unit{font-size:44px;font-weight:700;padding-bottom:20px}
+.msg{text-align:center;margin-top:10px;font-size:17px;font-weight:700;min-height:44px;opacity:.9;padding:0 24px}
+.bars{margin:6px 24px 0;display:flex;flex-direction:column;gap:6px}
+.bar{display:flex;align-items:center;gap:18px;height:40px}
+.bar span.l{min-width:92px;font-size:20px;font-weight:600;opacity:.8}.bar b{font-size:34px;font-weight:700;margin:0 1px}
+.bar .seg{display:flex;flex:1;gap:6px}.bar .seg i{height:12px;flex:1;border-radius:99px;background:currentColor;opacity:.2}.bar .seg i.d{opacity:1}.bar .seg i.n{opacity:.55}
+.chiprow{display:flex;justify-content:center;margin-top:10px;gap:8px}
+.tag{height:44px;display:flex;align-items:center;gap:8px;border-radius:999px;padding:0 16px;background:rgba(255,255,255,.12);font-weight:700;font-size:15px}
+.phone.hang .tag{background:rgba(0,0,0,.12)}
+.tag b{font-weight:800}.tag .dim{opacity:.55;font-weight:600}.tag.act{outline:2px solid var(--tint)}.phone.hang .tag.act{outline-color:var(--on-hang)}
+.tag.edit{box-shadow:inset 0 0 0 2px var(--tint)}
+.panel{position:absolute;left:0;right:0;bottom:0;height:176px;background:#0f1e16;border-radius:28px 28px 0 0;padding:16px 16px 0;color:#f2f6ea}
+.panel small{font-weight:700;opacity:.6;letter-spacing:.06em;font-size:14px}.panel .t{font-size:20px;font-weight:800;margin:2px 0 12px}
+.btns{display:flex;gap:12px}
+.rb{flex:1;height:64px;border-radius:999px;font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--tint);color:var(--on-tint)}
+.rb.g{background:rgba(255,255,255,.14);color:#f2f6ea}
+.rr{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:22px}
+.scrim{position:absolute;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:.2s}.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--ground);color:var(--ink);border-radius:28px 28px 0 0;padding:10px 16px 20px;transform:translateY(105%);transition:transform .25s;box-shadow:var(--elev)}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--ink-3);margin:0 auto 12px;opacity:.5}
+.sheet .eyebrow{font-size:12px;font-weight:700;color:var(--ink-2)}.sheet h3{font-size:22px;font-weight:800;margin-bottom:12px}
+.cardw{background:var(--surface);border-radius:24px;padding:18px;box-shadow:var(--elev);display:flex;flex-direction:column;gap:14px}
+.srow{display:flex;align-items:center;gap:10px}
+.srow .who{flex:1}.srow .who b{display:block;font-size:15px}.srow .who span{font-size:12px;color:var(--ink-2);font-weight:600}
+.srow.this{background:var(--well);border-radius:18px;margin:-8px;padding:8px}
+.step{width:48px;height:48px;border-radius:50%;background:var(--well);font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.srow.this .step{background:var(--surface)}
+.val{width:92px;text-align:center;font-size:30px;font-weight:700}.val small{font-size:14px;color:var(--ink-2);font-weight:600}
+.sw{display:flex;align-items:center;gap:12px;min-height:48px}.sw b{flex:1;font-size:15px}
+.tog{width:52px;height:32px;border-radius:99px;background:var(--well);position:relative;transition:.2s;box-shadow:inset 0 0 0 1.5px var(--line)}.tog::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--ink-3);transition:.2s}
+.tog.on{background:var(--tint)}.tog.on::after{left:23px;background:var(--on-tint)}
+.done{height:56px;border-radius:999px;background:var(--tint);color:var(--on-tint);font-weight:800;font-size:17px;width:100%;margin-top:12px;box-shadow:inset 0 -2px 0 rgba(90,130,0,.18)}
+.hint{font-size:12px;color:var(--ink-2);font-weight:600;padding:0 4px}
+.fin{background:var(--ground);color:var(--ink);position:absolute;inset:0;padding:70px 20px;overflow:auto}
+.phone.fin-on{background:var(--ground)}
+.fin h2{font-size:30px;font-weight:800;margin:0 4px 6px}.fin h4{font-size:15px;font-weight:800;margin:18px 4px 8px}
+.list{background:var(--surface);border-radius:24px;padding:6px 18px;box-shadow:var(--elev)}
+.li{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line);font-size:15px}.li:first-child{border-top:0}
+.li .s{width:34px;height:34px;border-radius:12px;background:var(--well);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.li .m{flex:1;font-weight:600}.li .m small{display:block;color:var(--ink-2);font-size:12px;font-weight:600}.li .w{font-weight:700}
+</style>
+</head>
+<body>
+<div class="side">
+<h1>Per-side load (ticket 09)</h1>
+<p>One-arm hang, alternate order, 6 x 10 s per arm, Left first. Load is prefilled from last time: L +5 kg, R +7.5 kg.</p>
+<div class="row" id="modes"><button data-m="1">Mock 1: two steppers</button><button data-m="2">Mock 2: one stepper + switch</button></div>
+<div class="row" id="jumps"></div>
+<div class="row"><button id="theme">Dark / light</button></div>
+<p id="note"></p>
+<p><b>Try:</b> tap the load chip when ready, or during the switch phase (the only time it opens mid-run). Skip (right of the pause button) jumps a phase.</p>
+</div>
+<div class="phone" id="phone"></div>
+
+<script>
+const S={mode:1,L:5,R:7.5,split:true,view:'ready',phase:null,sec:0,rep:1,paused:false,sheet:false,speed:1};
+const fmt=v=>(v>0?'+':'')+v;
+const sameLoad=()=>S.L===S.R;
+// timeline: hang L, switch R, hang R, switch L ... (alternate); other arm's hang is the rest
+function phases(){const p=[];for(let r=1;r<=6;r++){p.push({k:'hang',side:'L',rep:r,len:10});if(r<6||true)p.push({k:'prep',side:'R',rep:r,len:3,sw:1});p.push({k:'hang',side:'R',rep:r,len:10});if(r<6)p.push({k:'prep',side:'L',rep:r+1,len:3,sw:1});}return p}
+const P=phases();let idx=0;
+function load(side){return S[side]}
+function chipHTML(active){
+ if(S.mode===2&&sameLoad()&&!S.split)return `<b>${fmt(S.L)} kg</b>`;
+ const a=s=>`<span class="${active===s?'':'dim'}">${s==='L'?'L':'R'} <b>${fmt(S[s])}</b></span>`;
+ return `${a('L')}<span class="dim">/</span>${a('R')}<span class="dim">kg</span>`}
+function icon(){return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12"/></svg>'}
+function render(){
+ const ph=S.view==='run'?P[idx]:null;
+ const ph0=S.view==='run'?ph.k:'';
+ const el=document.getElementById('phone');
+ el.className='phone '+(S.view==='logged'||S.view==='history'?'fin-on':ph0);
+ if(S.view==='logged'||S.view==='history'){el.innerHTML=finHTML()+sheetHTML();wire();return}
+ let status,msg='',secs,tagEdit=false,act=null;
+ if(S.view==='ready'){status='Ready · Prep, then 10 s work';secs=3;msg=`Alternate: Left arm first, then Right. The other arm's hang is the rest.`;tagEdit=true}
+ else{
+  secs=S.sec;
+  if(ph.k==='hang'){status=`${ph.side==='L'?'Left':'Right'} · Rep ${ph.rep} of 6`;const n=ph.side==='L'?'R':'L';msg=`Next: ${n==='L'?'Left':'Right'} arm, ${fmt(load(n))} kg`;act=ph.side}
+  else{status=`Prep · ${ph.side==='L'?'Left':'Right'}`;msg=`Switch to your ${ph.side==='L'?'Left':'Right'} arm. Load ${fmt(load(ph.side))} kg. Tap the load to change it.`;tagEdit=true;act=ph.side}
+ }
+ const rep=S.view==='run'?(ph.k==='prep'?ph.rep:ph.rep):1;
+ const done=S.view==='run'?rep-1:0;
+ const seg=(n,d,cur)=>Array.from({length:n},(_,i)=>`<i class="${i<d?'d':i===d&&cur?'n':''}"></i>`).join('');
+ el.innerHTML=`
+ <div class="top"><div class="round">‹</div><div class="pill digits"><i></i>7:09</div><div class="round">•••</div></div>
+ <h2 class="name">One-arm hang</h2>
+ <div class="status digits">${status}</div>
+ <div class="cards digits"><div class="card">${secs}</div><span class="unit">s</span></div>
+ <div class="msg">${msg}</div>
+ <div class="bars digits">
+  <div class="bar"><span class="l">Set <b>1</b>/1</span><span class="seg">${seg(1,0,S.view==='run')}</span></div>
+  <div class="bar"><span class="l">Rep <b>${rep}</b>/6</span><span class="seg">${seg(6,done,S.view==='run')}</span></div>
+ </div>
+ <div class="chiprow"><button class="tag ${tagEdit?'edit':''} ${act?'act':''}" id="chip" ${tagEdit?'':'disabled style="cursor:default"'}>${icon()}<span style="display:flex;gap:6px">${chipHTML(act)}</span></button></div>
+ <div class="panel"><small class="digits">${S.view==='ready'?'NOW':'NEXT'} · TIMED</small><div class="t">${S.view==='ready'?'One-arm hang':'Rest, then Right arm'}</div>
+ <div class="btns">${S.view==='ready'?`<button class="rb" id="start"><span class="run-icon">▶</span>Start</button>`:`<button class="rb" id="pause" style="background:${S.paused?'var(--tint)':'rgba(255,255,255,.9)'};color:#15201a">${S.paused?'▶':'❚❚'}</button><button class="rr" id="skip">⏭</button>`}</div></div>
+ ${sheetHTML()}`;
+ wire();
+}
+function stepperRow(side,label,sub,hi){return `<div class="srow ${hi?'this':''}"><div class="who"><b>${label}</b><span>${sub}</span></div><button class="step" data-d="-2.5" data-s="${side}" aria-label="less">−</button><div class="val digits">${fmt(S[side])}<small> kg</small></div><button class="step" data-d="2.5" data-s="${side}" aria-label="more">+</button></div>`}
+function sheetHTML(){
+ let body;
+ const hiSide=S.view==='run'&&P[idx].k==='prep'?P[idx].side:null;
+ if(S.mode===1){
+  body=`${stepperRow('L','Left arm','Last time +5 kg',hiSide==='L')}${stepperRow('R','Right arm','Last time +7.5 kg',hiSide==='R')}`+(hiSide?`<p class="hint">Coming up: ${hiSide==='L'?'Left':'Right'} arm.</p>`:'');
+ }else{
+  body=`<div class="sw"><b>Different per side</b><button class="tog ${S.split?'on':''}" id="split" role="switch" aria-checked="${S.split}"></button></div>`+
+   (S.split?stepperRow('L','Left arm','Last time +5 kg',hiSide==='L')+stepperRow('R','Right arm','Last time +7.5 kg',hiSide==='R'):stepperRow('both','Both arms','Last time L +5 / R +7.5 kg')); 
+ }
+ return `<div class="scrim ${S.sheet?'on':''}" id="scrim"></div><div class="sheet ${S.sheet?'on':''}"><div class="grab"></div><div class="eyebrow">One-arm hang</div><h3>Added weight</h3><div class="cardw">${body}</div><button class="done" id="sdone">Done</button></div>`}
+function finHTML(){
+ const tab=S.view;
+ if(tab==='logged')return `<div class="fin"><h2>One-arm hang</h2><p class="hint" style="margin:0 4px 12px">6 of 6 reps logged on each arm</p><h4>Logged</h4><div class="list">
+  <div class="li"><span class="s digits">L</span><span class="m">Left arm<small>6 reps · 10 s</small></span><span class="w digits">${fmt(S.L)} kg</span></div>
+  <div class="li"><span class="s digits">R</span><span class="m">Right arm<small>6 reps · 10 s</small></span><span class="w digits">${fmt(S.R)} kg</span></div></div>
+  <p class="hint" style="margin-top:10px">Mock rows: one per arm, each with its own weight (the same two rows as today, now with true weights).</p></div>`;
+ return `<div class="fin"><h2>One-arm hang</h2><p class="hint" style="margin:0 4px 12px">History</p><div class="list">
+  <div class="li" style="align-items:flex-start;padding:14px 0"><span class="m"><b>Today</b><small>1–6 reps, Left · 10 s</small><small>1–6 reps, Right · 10 s</small></span><span class="w digits" style="text-align:right;line-height:1.5">L ${fmt(S.L)} kg<br>R ${fmt(S.R)} kg</span></div>
+  <div class="li" style="align-items:flex-start;padding:14px 0"><span class="m"><b>24 Nov</b><small>1–6 reps, Left · 10 s</small><small>1–6 reps, Right · 10 s</small></span><span class="w digits" style="text-align:right;line-height:1.5">L +5 kg<br>R +7.5 kg</span></div>
+  <div class="li" style="align-items:flex-start;padding:14px 0"><span class="m"><b>17 Nov</b><small>1–6 reps, both arms · 10 s</small></span><span class="w digits">+5 kg</span></div></div>
+  <p class="hint" style="margin-top:10px">Alike sets on one line; unequal sides split as "L / R".</p></div>`}
+function wire(){
+ const $=id=>document.getElementById(id);
+ if($('chip'))$('chip').onclick=()=>{if(S.view==='ready'||P[idx].k==='prep'){S.sheet=true;S.paused=true;render()}};
+ if($('start'))$('start').onclick=()=>{S.view='run';idx=0;S.sec=P[0].len;S.paused=false;render()};
+ if($('pause'))$('pause').onclick=()=>{S.paused=!S.paused;render()};
+ if($('skip'))$('skip').onclick=()=>advance();
+ if($('scrim'))$('scrim').onclick=closeSheet;
+ if($('sdone'))$('sdone').onclick=closeSheet;
+ if($('split'))$('split').onclick=()=>{S.split=!S.split;if(!S.split)S.R=S.L;render();document.querySelector('.sheet').classList.add('on')};
+ document.querySelectorAll('.step').forEach(b=>b.onclick=()=>{const d=+b.dataset.d,s=b.dataset.s;if(s==='both'){S.L+=d;S.R=S.L}else S[s]+=d;render();document.querySelector('.sheet').classList.add('on');document.querySelector('.scrim').classList.add('on')});
+}
+function closeSheet(){S.sheet=false;if(S.view==='run')S.paused=false;render()}
+function advance(){idx++;if(idx>=P.length){S.view='logged';render();return}S.sec=P[idx].len;render()}
+setInterval(()=>{if(S.view!=='run'||S.paused)return;S.sec-=1;if(S.sec<=0)advance();else render()},1000/1);
+function jump(v){S.sheet=false;S.paused=false;if(v==='ready'){S.view='ready'}else if(v==='hang'){S.view='run';idx=4;S.sec=7;S.paused=true}else if(v==='switch'){S.view='run';idx=1;S.sec=3;S.paused=true}else S.view=v;render()}
+const J=[['ready','Ready'],['hang','Hanging (paused)'],['switch','Switch phase'],['logged','Logged rows'],['history','History']];
+document.getElementById('jumps').innerHTML=J.map(([v,l])=>`<button data-j="${v}">${l}</button>`).join('');
+document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>jump(b.dataset.j));
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S.mode=+b.dataset.m;S.L=5;S.R=7.5;S.split=true;mark();render()});
+document.getElementById('theme').onclick=()=>{const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'};
+function mark(){document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===S.mode));document.getElementById('note').textContent=S.mode===1?'Mock 1: two steppers always. Same cost whether the arms match or not (match = two taps on one stepper pair is not saved; both must be set).':'Mock 2: one stepper, switch splits it. Prefilled L +5 / R +7.5 so the switch is on; turn it off to see the matching-load case (R takes L).'}
+const q=new URLSearchParams(location.search);if(q.get('m'))S.mode=+q.get('m');
+mark();render();if(q.get('j'))jump(q.get('j'));if(q.get('sheet')){S.sheet=true;render()}
+</script>
+</body>
+</html>

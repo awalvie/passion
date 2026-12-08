@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE (throwaway): faster climb logging, ticket 12</title>
+<style>
+/* PROTOTYPE. Tokens copied from client/src/tokens.css. */
+:root{--ground:#f1eee5;--surface:#fbfaf6;--well:#e8e4d8;--ink:#15201a;--ink-2:#556057;--tint:#c6f05b;--on-tint:#15201a;--live:#f28a5c;--rest-on-hero:#6ad9a0;--run:#15271e;--bad:#c2412d;--glass:rgba(255,255,255,.10)}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Figtree',ui-sans-serif,system-ui,sans-serif;background:#d9d5c8;color:var(--ink);display:flex;gap:32px;justify-content:center;align-items:flex-start;padding:24px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.digits{font-family:'Barlow Semi Condensed','Figtree',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.side{width:340px;font-size:14px;display:flex;flex-direction:column;gap:10px;line-height:1.4}
+.side h1{font-size:18px}.side p,.side li{color:var(--ink-2)}
+.side .row{display:flex;gap:6px;flex-wrap:wrap}
+.side button.m{background:#fff;border-radius:999px;padding:8px 12px;font-weight:700;font-size:13px}.side button.m.on{background:var(--ink);color:#fff}
+.box{background:#fff;border-radius:14px;padding:12px;color:var(--ink)}
+.box b.n{font-size:30px}
+table{border-collapse:collapse;font-size:12px;width:100%}td,th{padding:3px 4px;border-top:1px solid #0001;text-align:left}
+.phone{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:var(--run);color:#f2f6ea;box-shadow:0 20px 60px rgba(0,0,0,.35);flex-shrink:0;display:flex;flex-direction:column}
+.top{height:68px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
+.round{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-weight:800}
+.pill{border:2px solid var(--live);border-radius:999px;padding:8px 14px;font-weight:800;display:flex;gap:8px;align-items:center}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--live)}
+h2.name{text-align:center;font-size:28px;font-weight:800;height:40px;flex-shrink:0}
+.scroll{flex:1;overflow-y:auto;padding:12px 16px 190px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none}
+.bar{display:flex;align-items:center;gap:12px;border-radius:18px;background:var(--glass);padding:10px 10px 10px 12px;flex-shrink:0}
+.bar .ic{width:40px;height:40px;border-radius:50%;background:var(--glass);display:flex;align-items:center;justify-content:center}
+.bar div{flex:1}.bar b{display:block;font-size:16px}.bar span{font-size:14px;font-weight:600;opacity:.7}
+.chg{height:44px;border-radius:999px;background:#f2f6ea;color:var(--on-tint);padding:0 16px;font-weight:700;font-size:15px;display:flex;align-items:center}
+.h{font-weight:800;font-size:15px;padding:4px 4px 0;flex-shrink:0}
+.ol{border-radius:18px;background:var(--glass);flex-shrink:0;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px 10px 10px;width:100%;text-align:left;border-top:1px solid rgba(255,255,255,.06)}.li:first-child{border-top:0}
+.gr{height:44px;min-width:48px;padding:0 6px;border-radius:12px;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3)}
+.gr.s{background:var(--rest-on-hero);color:var(--on-tint);box-shadow:none}
+.li div{flex:1}.li b{display:block;font-size:16px}.li small{font-size:14px;opacity:.7;font-weight:600}
+.dots{display:flex;gap:4px}.dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.4)}.dots i.s{background:var(--rest-on-hero)}
+.cur{border-radius:18px;background:var(--glass);flex-shrink:0;overflow:hidden}
+.cur .in{padding:12px 14px 14px}
+.eyebrow{display:flex;justify-content:space-between;font-size:14px;font-weight:700;letter-spacing:.1em;opacity:.7}
+.big{display:flex;align-items:center;gap:8px;margin-top:8px}
+.nud{width:56px;height:72px;border-radius:16px;background:rgba(0,0,0,.2);font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.bigg{flex:1;height:72px;border-radius:16px;background:#f2f6ea;color:var(--on-tint);font-size:46px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.strip{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding:2px 0;scrollbar-width:none}
+.strip button{height:44px;min-width:48px;border-radius:12px;background:rgba(0,0,0,.2);font-weight:700;font-size:20px;flex-shrink:0;padding:0 8px}
+.strip button.on{background:#f2f6ea;color:var(--on-tint)}
+.strip.big2 button{height:56px;min-width:56px;font-size:24px}.strip.big2 button.on{height:72px;min-width:92px;font-size:46px;border-radius:16px}
+.goes{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:6px;font-weight:700;color:rgba(242,246,234,.7);font-size:15px}
+.gd{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.14);font-weight:700}
+.gd.s{background:var(--rest-on-hero);color:var(--on-tint)}.gd.e{background:none;border:1.5px dashed rgba(242,246,234,.5)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.bt{height:56px;border-radius:999px;font-size:17px;font-weight:800;background:var(--glass);display:flex;align-items:center;justify-content:center;gap:8px}
+.bt.s{background:var(--rest-on-hero);color:var(--on-tint)}
+.bt.wide{grid-column:1/-1}
+.bt.ns{background:var(--tint);color:var(--on-tint);box-shadow:inset 0 -2px 0 rgba(90,130,0,.2)}
+.ic2{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}
+.bt.s .ic2,.bt.ns .ic2{background:rgba(0,0,0,.1)}
+.add{height:52px;width:100%;border-top:1px solid rgba(255,255,255,.08);font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.pillf{height:44px;border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:15px;font-weight:600;color:rgba(242,246,234,.7);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16);margin-top:8px}
+.panel{position:absolute;left:0;right:0;bottom:0;height:150px;background:#0f1e16;border-radius:28px 28px 0 0;padding:16px 16px 0}
+.panel small{font-weight:700;opacity:.6;letter-spacing:.06em;font-size:14px}.panel .t{font-size:20px;font-weight:800;margin:2px 0 10px}
+.btns{display:flex;gap:12px}.rb{flex:1;height:64px;border-radius:999px;background:var(--tint);color:var(--on-tint);font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.toast{position:absolute;left:16px;right:16px;bottom:164px;border-radius:999px;background:#f2f6ea;color:var(--on-tint);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 18px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:3}
+.toast span{flex:1}.toast button{height:44px;border-radius:999px;padding:0 16px;background:var(--on-tint);color:#f2f6ea;font-weight:800}.toast button.q{background:rgba(0,0,0,.08);color:var(--on-tint)}
+.toast i{position:absolute;left:18px;right:18px;bottom:0;height:3px;border-radius:3px;background:var(--on-tint);opacity:.3;animation:sh 6s linear forwards;transform-origin:left}
+@keyframes sh{to{transform:scaleX(0)}}
+.flash{animation:fl 1.6s ease-out}@keyframes fl{0%,30%{background:rgba(106,217,160,.28)}to{background:transparent}}
+</style>
+</head>
+<body>
+<div class="side">
+<h1>Faster climb logging (ticket 12)</h1>
+<p>On-Wall Warmup, a Lead session: boulders, Font scale. Try each flow with the same six-climb scenario below and watch the tap counter.</p>
+<div class="row"><button class="m" data-m="today">Today</button><button class="m" data-m="A">Mock A: Send advances</button><button class="m" data-m="B">Mock B: Send, next + nudge</button><button class="m" id="reset">Reset</button></div>
+<div class="box"><div>Taps on this climb: <b class="n digits" id="ct">0</b></div><div>Climbs logged: <b id="nl">0</b> · taps in total: <b id="tt">0</b></div><div id="per" style="margin-top:6px;font-size:12px"></div></div>
+<div class="box"><b>Scenario to log</b><ol style="margin:6px 0 0 18px;font-size:13px"><li>6b send</li><li>6b send</li><li>6b+ send</li><li>6b+ attempt, then send</li><li>6c send</li><li>6b send</li></ol></div>
+<div class="box"><b>Taps, counted from ClimbsPlayer.svelte</b>
+<table><tr><th>Climb</th><th>Today</th><th>A</th><th>B</th></tr>
+<tr><td>1 6b send (grade unset)</td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td>2 same grade</td><td>2</td><td>1</td><td>1</td></tr>
+<tr><td>3 one grade up</td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td>4 attempt + send</td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td>5 one grade up</td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td>6 down two (strip)</td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td><b>Total (per climb)</b></td><td><b>17 (2.8)</b></td><td><b>11 (1.8)</b></td><td><b>11 (1.8)</b></td></tr></table>
+<p style="font-size:12px;margin-top:6px">Today a grade further than the strip shows adds a scroll. A and B shrink the strip's job to far jumps; the nudge covers the usual one step.</p></div>
+<div class="box" id="notes"></div>
+</div>
+<div class="phone" id="phone"></div>
+
+<script>
+const GR=['5','5+','6a','6a+','6b','6b+','6c','6c+','7a','7a+','7b'];
+let S;
+function init(m){S={mode:m||(S&&S.mode)||'today',list:[],cur:{grade:null,goes:[],note:null},taps:0,ct:0,per:[],toast:null,last:null,sheet:false,flashId:null}}
+init('today');
+const $=id=>document.getElementById(id);
+function tap(){S.taps++;S.ct++}
+function commit(){S.per.push(S.ct);S.ct=0}
+function pushCur(sentKind){const c=S.cur;const e={grade:c.grade,goes:[...c.goes],note:c.note};S.list.push(e);S.flashId=S.list.length-1;S.cur={grade:c.grade,goes:[],note:null};return e}
+const sent=c=>c.goes.includes('send');
+function pick(g){tap();S.cur.grade=S.cur.grade===g?null:g;render()}
+function nudge(d){tap();const i=GR.indexOf(S.cur.grade);const j=i<0?(d>0?4:4):Math.max(0,Math.min(GR.length-1,i+d));S.cur.grade=GR[j];render()}
+function go(k){tap();S.cur.goes.push(k);if(S.mode==='A'&&k==='send'){const had=S.cur.goes.slice();commit();S.last={cur:{grade:S.cur.grade,goes:had.slice(0,-1),note:null},ct:S.per[S.per.length-1]};pushCur();toast(`${S.list.at(-1).grade??'Climb'} sent`)}else render()}
+function sendNext(){tap();S.cur.goes.push('send');const had=S.cur.goes.slice();commit();S.last={cur:{grade:S.cur.grade,goes:had.slice(0,-1),note:null},ct:S.per[S.per.length-1]};pushCur();toast(`${S.list.at(-1).grade??'Climb'} sent`)}
+function addClimb(){tap();commit();S.last=null;S.toast=null;pushCur();render()}
+let tt;
+function toast(t){S.toast=t;clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render()},6000);render()}
+function undo(){tap();clearTimeout(tt);S.list.pop();S.cur=S.last.cur;S.per.pop();S.ct=S.last.ct+1;S.last=null;S.toast=null;S.flashId=null;render()}
+function noteLast(){tap();S.list.at(-1).note='Note…';S.toast=null;render()}
+function dots(g){return `<span class="dots">${g.map(x=>`<i class="${x==='send'?'s':''}"></i>`).join('')}</span>`}
+function word(c){const a=c.goes.filter(g=>g==='attempt').length;return sent(c)?(a?`Sent after ${a} ${a>1?'tries':'try'}`:'Flash'):`${a} ${a>1?'tries':'try'}, not sent`}
+function strip(big){return `<div class="strip ${big?'big2':''}" id="strip">${GR.map(g=>`<button data-g="${g}" class="${S.cur.grade===g?'on':''}" aria-pressed="${S.cur.grade===g}">${g}</button>`).join('')}</div>`}
+function render(){
+ const m=S.mode,c=S.cur,ended=S.list.length,sends=S.list.filter(sent).length;
+ const list=S.list.length?`<div class="h">This step</div><div class="ol">${S.list.map((e,i)=>`<div class="li ${i===S.flashId?'flash':''}"><span class="gr digits ${sent(e)?'s':''}">${e.grade??'–'}</span><div><b>${word(e)}</b>${e.note?`<small>${e.note}</small>`:''}</div>${dots(e.goes)}</div>`).join('')}</div>`:'';
+ const goes=`<div class="goes">Goes ${c.goes.map((g,i)=>`<span class="gd ${g==='send'?'s':''} digits">${g==='send'?'✓':i+1}</span>`).join('')}<span class="gd e digits">${c.goes.length+1}</span></div>`;
+ let card;
+ const eyebrow=`<div class="eyebrow digits"><span>CLIMB ${ended+1} · FONT</span>${ended?`<span>${sends} OF ${ended} SENT</span>`:''}</div>`;
+ const fields=`<div style="display:flex;flex-direction:column;gap:0"><div class="pillf">◎ Focus</div><div class="pillf">▤ Note</div></div>`;
+ if(m==='today'){
+  card=`<div class="cur"><div class="in">${eyebrow}${strip(true)}${goes}<div class="two"><button class="bt" id="att"><span class="ic2">+</span>Attempt</button><button class="bt s" id="snd"><span class="ic2">✓</span>Send</button></div>${fields}</div>${c.goes.length?`<button class="add" id="add"><span class="ic2">+</span>Add climb</button>`:''}</div>`;
+ }else{
+  card=`<div class="cur"><div class="in">${eyebrow}
+  <div class="big"><button class="nud digits" id="dn" aria-label="Easier">−</button><div class="bigg digits">${c.grade??'–'}</div><button class="nud digits" id="up" aria-label="Harder">+</button></div>
+  ${strip(false)}${goes}
+  <div class="two"><button class="bt" id="att"><span class="ic2">+</span>Attempt</button>${m==='A'?`<button class="bt s" id="snd"><span class="ic2">✓</span>Send</button>`:`<button class="bt s" id="snd"><span class="ic2">✓</span>Send</button><button class="bt ns wide" id="sn"><span class="ic2">✓</span>Send, next climb ›</button>`}</div>
+  ${c.goes.length?`<button class="add" id="add" style="margin-top:4px;border-top:0"><span class="ic2">+</span>Add climb</button>`:''}
+  ${fields}</div></div>`;
+ }
+ $('phone').innerHTML=`<div class="top"><div class="round">‹</div><div class="pill digits"><i></i>7:09</div><div class="round">•••</div></div><h2 class="name">On-Wall Warmup</h2>
+ <div class="scroll" id="sc"><div class="bar"><span class="ic">⛰</span><div><b>Boulder · Indoor</b><span>No board</span></div><span class="chg">Change</span></div>${list}${card}</div>
+ ${S.toast?`<div class="toast"><span>${S.toast}</span>${S.mode==='A'?'<button class="q" id="nt">Note</button>':''}<button id="un">Undo</button><i></i></div>`:''}
+ <div class="panel"><small class="digits">NEXT</small><div class="t">Pick Drill: Lead</div><div class="btns"><button class="rb">✓ Done</button></div></div>`;
+ const q=(i,f)=>{const e=$(i);if(e)e.onclick=f};
+ q('att',()=>go('attempt'));q('snd',()=>go('send'));q('add',addClimb);q('sn',sendNext);q('up',()=>nudge(1));q('dn',()=>nudge(-1));q('un',undo);q('nt',noteLast);
+ document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>pick(b.dataset.g));
+ const sc=$('sc');sc.scrollTop=sc.scrollHeight;
+ const st=$('strip');const on=st.querySelector('.on');if(on)st.scrollLeft=on.offsetLeft-st.clientWidth/2+on.offsetWidth/2;
+ $('ct').textContent=S.ct;$('nl').textContent=S.list.length;$('tt').textContent=S.taps;$('per').textContent=S.per.length?'Taps per climb so far: '+S.per.join(', '):'';
+ $('notes').innerHTML=({today:'<b>Today.</b> Send logs the go but the card stays. "Add climb" appears only after a go, below Focus and Note, at the foot of a tall card. A new grade is a strip tap (or scroll).',A:'<b>Mock A.</b> Send logs the go and opens a fresh card on the same grade. A 6 s toast offers Undo (1 tap) and Note. Attempt stays on the card. Wrong when repeating a climb with a note, or when a flash needs a second go; a late undo is row, Delete climb, 3 taps. Nudge − / + beside the big grade.',B:'<b>Mock B.</b> Send stays as today. A lime "Send, next climb" beside it logs and opens a fresh card. Nudge − / + beside the grade. "Add climb" moves up, directly under the buttons. Same toast with Undo. No surprise, one more control.'})[S.mode];
+ document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
+}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{init(b.dataset.m);render()});
+$('reset').onclick=()=>{init();render()};
+const qs=new URLSearchParams(location.search);if(qs.get('m')){init(qs.get('m'))}
+render();
+window.script=function(steps){for(const s of steps){if(s==='send')go('send');if(s==='att')go('attempt');if(s==='up')nudge(1);if(s==='add')addClimb();if(s==='sn')sendNext();if(s.startsWith('g:'))pick(s.slice(2))}}
+</script>
+</body>
+</html>

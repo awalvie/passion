@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE (throwaway): metrics on Today, Climbs, Grades</title>
+<style>
+:root{--ground:#f1eee5;--surface:#fbfaf6;--well:#e8e4d8;--line:rgba(21,32,26,.08);--ink:#15201a;--ink-2:#556057;--ink-3:#8a9288;--tint:#c6f05b;--on-tint:#15201a;--hero:#15271e;--on-hero:#f2f6ea;--chart:#2f9e68;--bad:#c2412d;--elev:0 1px 1px rgba(21,32,26,.04),0 3px 8px rgba(21,32,26,.05),0 16px 32px -10px rgba(21,32,26,.16);--elev-sm:0 1px 2px rgba(21,32,26,.06),0 6px 14px -4px rgba(21,32,26,.12);--bar:rgba(251,250,246,.94);--hatch:rgba(21,32,26,.07)}
+[data-theme=dark]{--ground:#0c110e;--surface:#171e19;--well:#232b25;--line:rgba(237,241,230,.07);--ink:#edf1e6;--ink-2:#a3aba0;--ink-3:#737c71;--on-tint:#122015;--hero:#1b3427;--chart:#6ad9a0;--bar:rgba(23,30,25,.94);--hatch:rgba(237,241,230,.06)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ground);color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.digits{font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.xs{font-size:12px;font-weight:600;color:var(--ink-2)}
+.shell{display:flex;min-height:100vh}
+.rail{display:none}
+.main{flex:1;min-width:0;padding:12px 16px 110px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);display:flex;justify-content:space-around;padding:10px 6px 16px;border-radius:24px 24px 0 0;box-shadow:var(--elev)}
+.tabbar span{font-size:12px;font-weight:700;color:var(--ink-2);padding:8px 12px;border-radius:999px}
+.tabbar .on,.rail .on{background:var(--tint);color:var(--on-tint)}
+.page-title{font-size:32px;font-weight:800;letter-spacing:-.02em;padding:0 4px}
+.back{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 18px;border-radius:999px;background:var(--surface);box-shadow:var(--elev-sm);font-weight:700;margin-top:-6px}
+.top{display:flex;align-items:center;gap:40px;margin-bottom:6px}
+.top b{font-size:17px}
+.tabs{display:flex;gap:26px;border-bottom:1px solid var(--line);margin:0 -16px 14px;padding:0 20px}
+.tabs span{padding:12px 0;font-size:17px;font-weight:700;color:var(--ink-2);border-bottom:3px solid transparent}
+.tabs .on{color:var(--ink);border-color:var(--ink)}
+.pills{display:flex;gap:10px;margin-bottom:8px}
+.pill{height:44px;padding:0 18px;display:inline-flex;align-items:center;gap:8px;border-radius:999px;background:var(--surface);box-shadow:var(--elev-sm);font-weight:700}
+.dates{color:var(--ink-2);font-weight:600;padding:0 4px;margin-bottom:14px}
+.seg{display:flex;background:var(--well);border-radius:999px;padding:4px;margin-bottom:14px}
+.seg span{flex:1;text-align:center;height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;font-weight:700;color:var(--ink-2)}
+.seg .on{background:var(--surface);color:var(--ink);box-shadow:var(--elev-sm)}
+.seg.in{margin:0 0 4px}.seg.in span{height:36px}
+.card{background:var(--surface);border-radius:24px;padding:18px;box-shadow:var(--elev);margin-bottom:14px}
+.h{font-size:20px;font-weight:800;padding:0 4px;margin:18px 0 10px}
+.sec{font-size:15px;font-weight:800;padding:0 4px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.info{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink-3);color:var(--ink-3);font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.fig{display:flex;gap:26px;align-items:flex-start;margin-bottom:8px}
+.fig .digits{font-size:26px;line-height:1.15;display:block}
+.fig small{display:block;font-size:12px;font-weight:600;color:var(--ink-2)}
+.n{font-size:12px;font-weight:600;color:var(--ink-2);margin-left:6px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;list-style:none;padding:0}
+.tile{background:var(--surface);border-radius:24px;padding:18px;box-shadow:var(--elev);display:flex;flex-direction:column;gap:2px}
+.tile .digits{font-size:26px}
+.chg{font-size:12px;font-weight:600;color:var(--ink-2);display:flex;gap:4px;align-items:center}
+.key{font-size:12px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;gap:6px;margin-top:6px}
+.key i{width:14px;border-top:2px dashed var(--ink-2)}
+.list-row{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:6px 0;border-top:1px solid var(--line);gap:10px}
+.list-row:first-child{border-top:0}
+.list-row .digits{font-size:20px}
+.sub{font-size:12px;font-weight:600;color:var(--ink-2)}
+.stack{display:flex;height:28px;border-radius:8px;overflow:hidden;gap:2px;margin:10px 0 8px}
+.stack b{display:block;min-width:2px}
+.legend{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.legend div{font-size:12px;font-weight:600;color:var(--ink-2)}.legend .digits{display:block;font-size:20px;color:var(--ink)}
+.vbars{display:flex;align-items:flex-end;gap:12px;height:120px;margin-top:10px}
+.vbars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+.vbars i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--chart)}
+.grow{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;min-height:44px}
+.track{position:relative;height:22px;border-radius:7px;background:var(--well)}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--chart)}
+.track i.out{background:transparent;border:2px solid var(--chart)}
+.track u{position:absolute;top:-4px;bottom:-4px;left:50%;border-left:2px dashed var(--ink-2)}
+.pyr{padding:6px 0;border-top:1px solid var(--line)}.pyr:first-of-type{border-top:0}
+.pyr .grow{min-height:32px}
+.pyr .track{height:20px;background:transparent}
+.pyr .track i.s{background:var(--chart);z-index:1}
+.pyr .track i.t{background:var(--well)}
+.note{background:var(--well);border-radius:16px;padding:12px 14px;font-size:15px;font-weight:600;margin-bottom:12px}
+.hatch{background:repeating-linear-gradient(135deg,var(--hatch) 0 3px,transparent 3px 7px)}
+.strip{display:flex;gap:4px;margin:10px 0 4px}.strip i{flex:1;height:26px;border-radius:6px;background:var(--well)}.strip i.on{background:var(--chart)}.strip i.now{outline:2px solid var(--ink);outline-offset:1px}
+.hero{background:var(--hero);color:var(--on-hero);border-radius:32px;padding:20px 18px;margin:12px 0;display:flex;flex-direction:column;gap:14px}
+.hero b{font-size:22px}.start{height:56px;border-radius:999px;background:var(--tint);color:var(--on-tint);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+.weekstrip{display:flex;justify-content:space-around;padding:14px 12px}.weekstrip div{text-align:center;font-size:12px;font-weight:700;color:var(--ink-2)}.weekstrip span{display:flex;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;font-size:17px;color:var(--ink);margin-top:6px}.weekstrip .w{background:var(--tint)}.weekstrip .d{background:var(--well)}
+.cols{display:block}
+.vbar{position:fixed;top:8px;right:8px;z-index:9;display:flex;gap:6px;background:#000c;color:#fff;border-radius:10px;padding:6px;font:12px system-ui}
+.vbar a{color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none}.vbar a.on{background:#fff;color:#000}
+.bar0 .vbar{display:none}.bar0 .tabbar{position:static;margin-top:-90px}
+@media(min-width:1024px){
+ .tabbar{display:none}
+ .rail{display:flex;flex-direction:column;gap:6px;width:96px;padding:16px 10px;position:sticky;top:0;height:100vh}
+ .rail span{text-align:center;font-size:12px;font-weight:700;color:var(--ink-2);padding:10px 4px;border-radius:16px}
+ .main{padding:24px 40px 40px;max-width:1160px}
+ .tabs{margin:0 0 14px;padding:0}
+ .cols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}
+ .cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+ .tiles{grid-template-columns:repeat(2,minmax(0,300px))}
+ .tile .digits{font-size:26px}
+ .seg{max-width:360px}
+ .top{margin-bottom:10px}
+}
+</style></head><body>
+<div id="app"></div>
+<script>
+const P=new URLSearchParams(location.search);
+const V=P.get('v')||'a',SCREEN=P.get('screen')||'climbs',THEME=P.get('theme');
+if(THEME)document.documentElement.dataset.theme=THEME;
+if(P.get('bar')==='0')document.body.classList.add('bar0');
+const D={
+ "today": "2026-12-02",
+ "from": "2026-09-28",
+ "climbs": {
+  "all": {
+   "name": "All climbs",
+   "climbs": 146,
+   "tries": 242,
+   "sessions": 24,
+   "sent": 108,
+   "climbsPerSession": 6.1,
+   "triesPerSession": 10.1,
+   "triesPerClimb": 1.7,
+   "triesPerSend": 1.5,
+   "dist": [
+    70,
+    19,
+    19,
+    0
+   ],
+   "sentN": 108
+  },
+  "boulder": {
+   "name": "Boulders",
+   "climbs": 80,
+   "tries": 161,
+   "sessions": 9,
+   "sent": 52,
+   "climbsPerSession": 8.9,
+   "triesPerSession": 17.9,
+   "triesPerClimb": 2,
+   "triesPerSend": 2,
+   "dist": [
+    18,
+    17,
+    17,
+    0
+   ],
+   "sentN": 52
+  },
+  "route": {
+   "name": "Routes",
+   "climbs": 66,
+   "tries": 81,
+   "sessions": 15,
+   "sent": 56,
+   "climbsPerSession": 4.4,
+   "triesPerSession": 5.4,
+   "triesPerClimb": 1.2,
+   "triesPerSend": 1.1,
+   "dist": [
+    52,
+    2,
+    2,
+    0
+   ],
+   "sentN": 56
+  }
+ },
+ "weekly": [
+  {
+   "from": "2026-09-28",
+   "boulderClimbs": 8,
+   "routeClimbs": 3,
+   "boulderTries": 17,
+   "routeTries": 5
+  },
+  {
+   "from": "2026-10-05",
+   "boulderClimbs": 11,
+   "routeClimbs": 9,
+   "boulderTries": 18,
+   "routeTries": 10
+  },
+  {
+   "from": "2026-10-12",
+   "boulderClimbs": 9,
+   "routeClimbs": 9,
+   "boulderTries": 15,
+   "routeTries": 9
+  },
+  {
+   "from": "2026-10-19",
+   "boulderClimbs": 10,
+   "routeClimbs": 10,
+   "boulderTries": 19,
+   "routeTries": 11
+  },
+  {
+   "from": "2026-10-26",
+   "boulderClimbs": 7,
+   "routeClimbs": 8,
+   "boulderTries": 15,
+   "routeTries": 10
+  },
+  {
+   "from": "2026-11-02",
+   "boulderClimbs": 7,
+   "routeClimbs": 9,
+   "boulderTries": 16,
+   "routeTries": 10
+  },
+  {
+   "from": "2026-11-09",
+   "boulderClimbs": 9,
+   "routeClimbs": 10,
+   "boulderTries": 21,
+   "routeTries": 12
+  },
+  {
+   "from": "2026-11-16",
+   "boulderClimbs": 10,
+   "routeClimbs": 4,
+   "boulderTries": 21,
+   "routeTries": 6
+  },
+  {
+   "from": "2026-11-23",
+   "boulderClimbs": 9,
+   "routeClimbs": 4,
+   "boulderTries": 19,
+   "routeTries": 8
+  },
+  {
+   "from": "2026-11-30",
+   "boulderClimbs": 0,
+   "routeClimbs": 0,
+   "boulderTries": 0,
+   "routeTries": 0
+  }
+ ],
+ "grades": {
+  "boulder": {
+   "rows": [
+    {
+     "grade": "6b",
+     "tried": 11,
+     "sent": 8,
+     "rate": 73,
+     "medianTries": 1
+    },
+    {
+     "grade": "6b+",
+     "tried": 14,
+     "sent": 14,
+     "rate": 100,
+     "medianTries": 2
+    },
+    {
+     "grade": "6c",
+     "tried": 19,
+     "sent": 15,
+     "rate": 79,
+     "medianTries": 2
+    },
+    {
+     "grade": "6c+",
+     "tried": 2,
+     "sent": 1,
+     "rate": 50,
+     "medianTries": 2
+    },
+    {
+     "grade": "7a",
+     "tried": 18,
+     "sent": 7,
+     "rate": 39,
+     "medianTries": 2
+    },
+    {
+     "grade": "7a+",
+     "tried": 12,
+     "sent": 6,
+     "rate": 50,
+     "medianTries": 2
+    },
+    {
+     "grade": "7b",
+     "tried": 4,
+     "sent": 1,
+     "rate": 25,
+     "medianTries": 1
+    }
+   ],
+   "limit": "7a+",
+   "under": "7a"
+  },
+  "route": {
+   "rows": [
+    {
+     "grade": "6a",
+     "tried": 9,
+     "sent": 9,
+     "rate": 100,
+     "medianTries": 1
+    },
+    {
+     "grade": "6a+",
+     "tried": 8,
+     "sent": 8,
+     "rate": 100,
+     "medianTries": 1
+    },
+    {
+     "grade": "6b",
+     "tried": 28,
+     "sent": 28,
+     "rate": 100,
+     "medianTries": 1
+    },
+    {
+     "grade": "6b+",
+     "tried": 5,
+     "sent": 5,
+     "rate": 100,
+     "medianTries": 1
+    },
+    {
+     "grade": "7a",
+     "tried": 9,
+     "sent": 5,
+     "rate": 56,
+     "medianTries": 2
+    },
+    {
+     "grade": "7a+",
+     "tried": 7,
+     "sent": 1,
+     "rate": 14,
+     "medianTries": 2
+    }
+   ],
+   "limit": "7a",
+   "under": "7a+"
+  }
+ },
+ "today_": {
+  "sessions": {
+   "weeks": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    3,
+    3
+   ],
+   "now": 3.5,
+   "then": 4
+  },
+  "longestRest": {
+   "weeks": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3
+   ],
+   "now": 2,
+   "then": 1
+  },
+  "w12": [
+   {
+    "from": "2026-09-14",
+    "n": 4
+   },
+   {
+    "from": "2026-09-21",
+    "n": 4
+   },
+   {
+    "from": "2026-09-28",
+    "n": 3
+   },
+   {
+    "from": "2026-10-05",
+    "n": 4
+   },
+   {
+    "from": "2026-10-12",
+    "n": 4
+   },
+   {
+    "from": "2026-10-19",
+    "n": 4
+   },
+   {
+    "from": "2026-10-26",
+    "n": 4
+   },
+   {
+    "from": "2026-11-02",
+    "n": 4
+   },
+   {
+    "from": "2026-11-09",
+    "n": 4
+   },
+   {
+    "from": "2026-11-16",
+    "n": 3
+   },
+   {
+    "from": "2026-11-23",
+    "n": 3
+   },
+   {
+    "from": "2026-11-30",
+    "n": 0
+   }
+  ],
+  "streak": 11,
+  "daysSince": 4,
+  "last": "2026-11-28",
+  "tiles": {
+   "wk": [
+    "2026-10-05",
+    "2026-10-12",
+    "2026-10-19",
+    "2026-10-26",
+    "2026-11-02",
+    "2026-11-09",
+    "2026-11-16",
+    "2026-11-23"
+   ]
+  }
+ },
+ "nRuns": 33
+};
+const $=(s)=>s;
+const pct=(arr)=>{const t=arr.reduce((a,b)=>a+b,0)||1;const raw=arr.map(x=>x*100/t);const fl=raw.map(Math.floor);let left=100-fl.reduce((a,b)=>a+b,0);
+ raw.map((r,i)=>[r-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,left).forEach(([,i])=>fl[i]++);return fl};
+const tri='<svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1l4.5 8h-9z" fill="currentColor"/></svg>';
+function tile(label,t,unit,opts={}){
+ const rec=t.weeks.slice(4),hi=Math.max(...rec,t.then,.001),y=v=>56-v/hi*50;
+ const d=Math.round((t.now-t.then)*10)/10;
+ const bars=rec.map((v,i)=>v?`<rect x="${i*22+2}" y="${56-Math.max(2,v/hi*50)}" width="14" height="${Math.max(2,v/hi*50)}" rx="2" fill="var(--chart)"/>`:`<rect x="${i*22+2}" y="55" width="14" height="1.5" rx=".75" fill="var(--chart)"/>`).join('');
+ return `<li class="tile"><span class="xs">${label}</span>
+ <span class="row"><span class="digits">${t.now}${unit}</span><span class="chg">${d?`<span style="${d<0?'transform:rotate(180deg)':''}">${tri}</span>${Math.abs(d)}${unit}`:'Same'}</span></span>
+ <svg viewBox="0 0 84 57" preserveAspectRatio="none" style="width:100%;height:${opts.h||40}px;margin-top:10px"><line x1="0" x2="84" y1="${y(t.then)}" y2="${y(t.then)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>${bars}</svg>
+ <span class="key"><i></i>4 weeks before</span></li>`}
+function streakTile(){const T=D.today_;
+ return `<li class="tile"><span class="xs">Weeks in a row</span>
+ <span class="row"><span class="digits">${T.streak}</span><span class="chg"></span></span>
+ <div class="strip">${T.w12.map((w,i)=>`<i class="${w.n?'on':''} ${i==11?'now':''}"></i>`).join('')}</div>
+ <span class="key" style="margin-top:2px">Last 12 weeks, 1+ session</span></li>`}
+function daysTile(){const T=D.today_;
+ return `<li class="tile"><span class="xs">Days since a session</span>
+ <span class="row"><span class="digits">${T.daysSince}</span><span class="chg">last: Sat 28</span></span>
+ <div class="strip">${T.w12.map((w,i)=>`<i class="${w.n?'on':''} ${i==11?'now':''}"></i>`).join('')}</div>
+ <span class="key" style="margin-top:2px">Last 12 weeks, 1+ session</span></li>`}
+
+const rail=`<div class="rail">${['Today','Plan','Journal','Library','History'].map(x=>`<span class="${(SCREEN==='today'?'Today':'History')===x?'on':''}">${x}</span>`).join('')}</div>`;
+const tabbar=`<div class="tabbar">${['Today','Plan','Journal','Library','History'].map(x=>`<span class="${(SCREEN==='today'?'Today':'History')===x?'on':''}">${x}</span>`).join('')}</div>`;
+const bar=`<div class="vbar">${['today','climbs','grades'].map(s=>`<a class="${s===SCREEN?'on':''}" href="?v=${V}&screen=${s}">${s}</a>`).join('')}|${['a','b'].map(v=>`<a class="${v===V?'on':''}" href="?v=${v}&screen=${SCREEN}">variant ${v}</a>`).join('')}</div>`;
+
+function today(){const T=D.today_;
+ return `<div style="position:relative"><h1 class="page-title" style="margin-top:0">Today</h1><div class="xs" style="font-size:15px;padding:0 4px;margin:4px 0 14px">Wednesday, December 2</div></div>
+ <div class="cols2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div>
+ <div class="card weekstrip">${[['M',30,'d'],['T',1,''],['W',2,'w'],['T',3,'d'],['F',4,''],['S',5,'d'],['S',6,'']].map(([a,b,c])=>`<div>${a}<span class="${c}">${b}</span></div>`).join('')}</div>
+ <div class="hero"><b>Lead</b><div class="start">Start</div></div></div><div>
+ <div class="h" style="margin-top:0">Last 4 weeks</div>
+ <ul class="tiles">${tile('Sessions a week',T.sessions,'')}${V==='a'?tile('Longest rest (days)',T.longestRest,''):streakTile()}</ul>
+ <div class="xs" style="padding:8px 4px">${V==='a'?'Longest rest is the most days off in a row each week.':'Weeks in a row skips time off, and the open week never breaks it.'} Tap a tile to open Progress on those 4 weeks.</div></div></div>`}
+
+const head=(t)=>`<div class="top"><span class="back">&lsaquo; History</span><b>Progress</b></div>
+<div class="tabs">${['Time','Climbs','Grades','Strength'].map(x=>`<span class="${x===t?'on':''}">${x}</span>`).join('')}</div>
+<div class="pills"><span class="pill">10 weeks &#8964;</span><span class="pill">All climbs &#8964;</span></div><div class="dates">Sep 28 &ndash; Dec 2</div>`;
+
+function weeklyChart(title,key,max,tries){
+ const W=D.weekly,h=90,hi=max;
+ const bars=W.map((w,i)=>{const v=w[key+(tries?'Tries':'Climbs')];const bh=v?Math.max(2,v/hi*h):1.5;return `<rect x="${i*40+6}" y="${h+4-bh}" width="30" height="${bh}" rx="3" fill="var(--chart)"/>`}).join('');
+ return `<div class="sec" style="margin:12px 0 2px">${title}</div><svg viewBox="0 0 400 100" style="width:100%;height:auto">${[0,10,20].map(g=>`<line x1="0" x2="400" y1="${h+4-g/hi*h}" y2="${h+4-g/hi*h}" stroke="var(--line)"/>`).join('')}${bars}</svg>`}
+const ntries=D.climbs.all;
+function chartCard(tries){const a=D.climbs.all;
+ return `<div class="card"><div class="row"><div class="fig"><div><span class="digits">${a.climbs}</span><small>Climbs</small></div><div><span class="digits">${a.tries}</span><small>Tries</small></div></div><span class="info">i</span></div>
+ ${weeklyChart('Boulders','boulder',30,tries)}${weeklyChart('Routes','route',30,tries)}
+ <div class="xs" style="margin-top:6px">A climb is one boulder or route. A try is every go on it, sent or not.</div></div>`}
+const seg=(a,b,on)=>`<div class="seg"><span class="${on===0?'on':''}">${a}</span><span class="${on===1?'on':''}">${b}</span></div>`;
+const f1=(x)=>x.toFixed(1);
+
+function distBar(a){const p=pct(a.dist);const col=['var(--chart)','color-mix(in srgb,var(--chart) 62%,var(--surface))','color-mix(in srgb,var(--chart) 38%,var(--surface))','var(--well)'];
+ const lab=['1st try','2nd','3rd','4th+'];
+ return `<div class="stack">${p.map((v,i)=>v?`<b style="width:${v}%;background:${col[i]}"></b>`:'').join('')}</div>
+ <div class="legend">${p.map((v,i)=>`<div><span class="digits">${v}%</span>${lab[i]}</div>`).join('')}</div>`}
+
+function climbsA(){const a=D.climbs.all,b=D.climbs.boulder,r=D.climbs.route;
+ const t=(l,v,s)=>`<li class="tile" style="padding:16px"><span class="xs">${l}</span><span class="digits">${v}</span><span class="sub">${s}</span></li>`;
+ const left=seg('Climbs','Tries',1)+chartCard(true)+`<div class="card"><div class="row"><div class="fig" style="margin:0"><div><span class="digits">74%</span><small>Sent<span class="n">of ${a.climbs} climbs</span></small></div></div><span class="info">i</span></div></div>`;
+ const right=`<div class="h" style="margin-top:0">Per session<span class="n">${a.sessions} climbing sessions</span></div>
+ <ul class="tiles" style="margin-bottom:14px">${t('Climbs a session',f1(a.climbsPerSession),`Boulders ${f1(b.climbsPerSession)} · Routes ${f1(r.climbsPerSession)}`)}${t('Tries a session',f1(a.triesPerSession),`Boulders ${f1(b.triesPerSession)} · Routes ${f1(r.triesPerSession)}`)}</ul>
+ <div class="h" style="margin-top:0">Per climb</div>
+ <ul class="tiles" style="margin-bottom:14px">${t('Tries a climb',f1(a.triesPerClimb),`Boulders ${f1(b.triesPerClimb)} · Routes ${f1(r.triesPerClimb)}`)}${t('Tries to a send',f1(a.triesPerSend),`Boulders ${f1(b.triesPerSend)} · Routes ${f1(r.triesPerSend)}`)}</ul>
+ <div class="card"><div class="row"><span class="sec" style="margin:0">Sends by try</span><span class="n">of ${a.sentN} sends</span></div>${distBar(a)}</div>`;
+ return `<div class="cols"><div>${left}</div><div>${right}</div></div>`}
+
+function climbsB(){const a=D.climbs.all;
+ const ab=['all','boulder','route'].map(k=>D.climbs[k]);
+ const x=D.climbs.boulder;
+ const list=(c)=>[['Climbs a session',f1(c.climbsPerSession)],['Tries a session',f1(c.triesPerSession)],['Tries a climb',f1(c.triesPerClimb)],['Tries to a send',f1(c.triesPerSend)]].map(([l,v])=>`<div class="list-row"><span>${l}</span><span class="digits">${v}</span></div>`).join('');
+ const vb=(c)=>{const p=pct(c.dist),m=Math.max(...p,1),lab=['1st','2nd','3rd','4th+'];
+  return `<div class="vbars">${p.map((v,i)=>`<div><span class="digits" style="font-size:15px">${v}%</span><i style="height:${Math.max(3,v/m*80)}px;${v?'':'opacity:.35'}"></i><span class="xs">${lab[i]}</span></div>`).join('')}</div>`};
+ const left=`<div class="seg"><span>Climbs</span><span class="on">Tries</span></div>`+chartCard(true);
+ const right=`<div class="seg"><span class="on">All</span><span>Boulders</span><span>Routes</span></div>
+ <div class="card"><div class="row"><span class="sec" style="margin:0">Averages</span><span class="n">${a.climbs} climbs · ${a.sessions} sessions</span></div>${list(a)}</div>
+ <div class="card"><div class="row"><span class="sec" style="margin:0">Which try the send came on</span><span class="info">i</span></div>${vb(a)}<div class="xs" style="margin-top:8px;text-align:center">${a.sentN} sends</div></div>`;
+ return `<div class="cols"><div>${left}</div><div>${right}</div></div>`}
+
+function gradesA(disc,label,sys){const g=D.grades[disc],rows=[...g.rows].reverse();
+ return `<div class="card"><div class="sec" style="margin:0 0 2px">${label}<span class="n">${sys}</span></div>
+ <div class="note">Sends fall under half at <b>${g.under}</b>. Limit grade ${g.limit}.</div>
+ ${rows.map(r=>`<div class="grow"><span class="digits" style="font-size:17px">${r.grade}</span><span class="track"><i class="${r.rate<50?'out':''}" style="width:${Math.max(2,r.rate)}%"></i><u></u></span><span class="digits" style="font-size:15px;min-width:92px;text-align:right">${r.rate}%<span class="n">${r.sent}/${r.tried}</span></span></div>`).join('')}
+ <div class="xs" style="margin-top:6px">Dashed line is 50%. Outlined: sent under half of tries. Grades tried 3+ times set the limit.</div></div>`}
+function gradesB(disc,label,sys){const g=D.grades[disc],rows=[...g.rows].reverse(),mx=Math.max(...rows.map(r=>r.tried));
+ return `<div class="card"><div class="sec" style="margin:0 0 2px">${label}<span class="n">${sys}</span></div>
+ <div class="xs" style="margin-bottom:8px">Sent of tried. Sends fall under half at <b style="color:var(--ink)">${g.under}</b>.</div>
+ ${rows.map(r=>`<div class="pyr"><div class="grow"><span class="digits" style="font-size:17px">${r.grade}</span><span class="track"><i class="t" style="width:${r.tried/mx*100}%"></i><i class="s" style="width:${r.sent/mx*100}%"></i></span><span class="digits" style="font-size:15px;min-width:50px;text-align:right">${r.sent}/${r.tried}</span></div>
+ <div class="xs" style="padding-left:54px;${r.rate<50?'color:var(--ink);font-weight:800':''}">${r.rate}% sent · ${r.medianTries===1?'1 try':r.medianTries+' tries'} to a send${r.rate<50?' · under half':''}</div></div>`).join('')}</div>`}
+
+function grades(){const f=V==='a'?gradesA:gradesB;
+ return `<div class="cols2">${f('boulder','Boulders','Font')}${f('route','Routes','French')}</div>`}
+
+const body=SCREEN==='today'?today():head(SCREEN==='climbs'?'Climbs':'Grades')+(SCREEN==='climbs'?(V==='a'?climbsA():climbsB()):grades());
+document.getElementById('app').innerHTML=bar+`<div class="shell">${rail}<div class="main">${body}</div></div>`+tabbar;
+</script></body></html>
