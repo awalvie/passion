@@ -13,11 +13,11 @@ Corrections to the reports, found while checking, are at the end.
 
 ---
 
-## Build status (2026-12-03, waves 1-5, branch wayfinder/improvements, not committed)
+## Build status (2026-12-03, waves 1-6, branch wayfinder/improvements, not committed)
 
-Built and tested: 1, 2, 3, 4, 5, 6, 7, 8, 9 (QA added tests), 10, 11, 12 (target load from a tested max, issues/13), 13, 14, 15, 17 (rest days on Time), 19 (How hard it felt and Energy before on Time), 20 (`progressView`), 22, 23, 27, 28, 35 (first step: the tabs layout fetches only open runs), 36, 38, 39 (CLI reset, export, Profile), 40 (first part: stars and a label on a climb), plus assessments slices 1-4 (ADR 0001), a shared confirm Sheet in place of every `confirm()`, and GLOSSARY.md.
+Built and tested: 1, 2, 3, 4, 5, 6, 7, 8, 9 (QA added tests), 10, 11, 12 (target load from a tested max, issues/13), 13, 14, 15, 16 (time under tension; Left and Right lines), 17 (rest days on Time), 18 (tries by zone), 19 (How hard it felt and Energy before on Time), 20 (`progressView`), 22, 23, 27, 28, 35 (first step: the tabs layout fetches only open runs), 36, 37, 38, 39 (CLI reset, export, Profile), 40 (first part: stars and a label on a climb), plus assessments slices 1-4 (ADR 0001), a shared confirm Sheet in place of every `confirm()`, and GLOSSARY.md.
 Partly built: 24-34 (design rules written; Pill, Page, Offline, figure, well-ground applied; remaining nits in reviews/pixel-c.md and pixel-after.md).
-Not built: 16, 18, 21 (beyond stars and label), 35 (beyond the first step), 37, 40 (a centre on the run) and Tier 3.
+Not built: 21 (beyond stars and label), 35 (beyond the first step), 40 (a centre on the run) and Tier 3.
 Reviews: .scratch/improvements/reviews/.
 
 ## Tier 0: data safety and wrong numbers
